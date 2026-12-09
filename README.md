@@ -34,7 +34,8 @@ The player data is a snapshot. To rebuild it from `data-raw/players.csv`:
 bun run data
 ```
 
-This writes `public/data/world.json`.
+This writes `public/data/world.json`. The CSV is not in the repo (size and data licence). It is a
+public EA FC player snapshot. Put the file at `data-raw/players.csv` before you run the script.
 
 ## Build for release
 
