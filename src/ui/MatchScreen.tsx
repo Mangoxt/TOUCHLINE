@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "../game/store";
 import { Crest } from "./components";
-import Pitch2D from "./Pitch2D";
+import Pitch2D, { type PitchAction } from "./Pitch2D";
 import { Icon } from "./icons";
 import { formationById } from "../game/formations";
-import type { MatchEvent } from "../types";
 
 export default function MatchScreen() {
   const career = useGame((s) => s.career)!;
@@ -80,15 +79,20 @@ export default function MatchScreen() {
   const home = career.clubs[live.home];
   const away = career.clubs[live.away];
   const visible = live.events.filter((e) => e.min <= minute);
-  const last = visible[visible.length - 1];
   const userHome = live.home === career.clubId;
   const awayColor = similarColor(home.colors[0], away.colors[0]) ? away.colors[1] : away.colors[0];
 
-  const ball = ballPosition(minute, last);
-  const highlight =
-    last && (last.type === "goal" || last.type === "save" || last.type === "miss")
-      ? { ...ball, color: last.side === 0 ? home.colors[0] : away.colors[0] }
-      : null;
+  // The pitch plays the event that belongs to the current minute.
+  const action = useMemo<PitchAction | null>(() => {
+    const thisMinute = live.events.filter((e) => e.min === minute);
+    const pick =
+      thisMinute.find((e) => e.type === "goal") ??
+      thisMinute.find((e) => e.type === "save" || e.type === "miss") ??
+      thisMinute.find((e) => e.type === "kickoff" || e.type === "half" || e.type === "full") ??
+      thisMinute.find((e) => e.type === "card") ??
+      thisMinute.find((e) => e.type === "info");
+    return pick ? { type: pick.type, side: pick.side, min: pick.min } : null;
+  }, [live, minute]);
 
   const homeT = career.tactics[live.home];
   const awayT = career.tactics[live.away];
@@ -190,8 +194,10 @@ export default function MatchScreen() {
               awayColor={awayColor}
               homeAccent={home.colors[1]}
               awayAccent={away.colors[1]}
-              ball={ball}
-              highlight={highlight}
+              action={action}
+              minute={minute}
+              speed={speed}
+              highlight={null}
               active={playing}
             />
           </div>
@@ -446,16 +452,6 @@ function StatRow({ label, h, a, suffix = "" }: { label: string; h: number; a: nu
       </span>
     </div>
   );
-}
-
-function ballPosition(minute: number, e?: MatchEvent) {
-  if (e) {
-    if (e.type === "goal") return { x: e.side === 0 ? 96 : 4, y: 50 };
-    if (e.type === "save" || e.type === "miss") return { x: e.side === 0 ? 86 : 14, y: 50 + ((e.min % 3) * 8 - 8) };
-    if (e.type === "kickoff" || e.type === "half") return { x: 50, y: 50 };
-    return { x: e.side === 0 ? 62 : 38, y: 40 + (e.min % 5) * 5 };
-  }
-  return { x: 50 + Math.sin(minute / 5) * 14, y: 50 + Math.cos(minute / 4) * 16 };
 }
 
 function similarColor(a: string, b: string) {

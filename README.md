@@ -15,6 +15,8 @@ Maçları animasyonlu 2D sahada izle. Transfer yap, antrenman kur, sözleşme ye
 - Kadro ekranı, oyuncu profilleri, 8 dizilişli taktik tahtası ve oyuncu rolleri.
 - Maç motoru: pozisyonlar, şutlar, beklenen gol, kartlar, kırmızı kart ve ceza, topla oynama, moral.
 - Canlı 2D maç: 22 oyuncu ve top, forma numaraları, gölge ve top izi, 1x / 2x / 4x hız ve Türkçe anlatım.
+  Saha maç olaylarıyla senkron çalışır: gol olayında top kaleye gider ve file dalgalanır.
+  Kare hızını ölçmek için: `bun scripts/measure-fps.mjs` (Chrome gerekir).
 - Transfer pazarı: tüm oyuncuları ara, teklif ver, karşı teklif, gelen teklifler, bütçe, sözleşme.
 - Antrenman: odak (dengeli, hücum, defans, fizik, teknik) ve şiddet (hafif, normal, yoğun).
   Gençler gelişir, yaşlılar düşer, sakatlık ve moral takip edilir. Her sezon altyapıdan oyuncu çıkar.
