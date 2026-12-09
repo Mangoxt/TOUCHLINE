@@ -13,6 +13,7 @@ export default function PlayerPage() {
   const close = useGame((s) => s.closePlayer);
   const bid = useGame((s) => s.bid);
   const toggleShortlist = useGame((s) => s.toggleShortlist);
+  const renew = useGame((s) => s.renew);
 
   const player = playerId ? career.players[playerId] : null;
   const [fee, setFee] = useState(0);
@@ -83,23 +84,24 @@ export default function PlayerPage() {
                   <span key={p} className="rounded-md bg-white/[0.05] px-1.5 py-[1px]">{p}</span>
                 ))}
                 <span className="text-[#4c5661]">|</span>
-                <span>{player.age} yrs</span>
+                <span>{player.age} yaş</span>
                 <span>·</span>
                 <span>{player.nat}</span>
                 <span>·</span>
-                <span>{player.foot === "R" ? "Right foot" : "Left foot"}</span>
+                <span>{player.foot === "R" ? "Sağ ayak" : "Sol ayak"}</span>
               </div>
               <div className="mt-2.5 flex items-center gap-2 text-[12.5px]">
                 <Crest club={club} size={20} />
-                <span className="text-[#dbe3ea]">{club?.name ?? "Free agent"}</span>
-                {player.injury > 0 && <Pill tone="bad">Injured {player.injury}w</Pill>}
+                <span className="text-[#dbe3ea]">{club?.name ?? "Serbest oyuncu"}</span>
+                {player.injury > 0 && <Pill tone="bad">Sakat {player.injury} hafta</Pill>}
+                {player.ban > 0 && <Pill tone="warn">Ceza {player.ban} maç</Pill>}
               </div>
             </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => toggleShortlist(player.id)}
                 className={`btn ${starred ? "btn-primary" : "btn-ghost"} !px-2.5`}
-                title="Shortlist"
+                title="Kısa liste"
               >
                 <Icon name={starred ? "starFilled" : "star"} size={13} />
               </button>
@@ -118,28 +120,28 @@ export default function PlayerPage() {
               </div>
               <div className="panel-flat p-3">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="label">Condition</span>
+                  <span className="label">Durum</span>
                   <span className="num text-[10.5px] text-[#7c8794]">PA {player.pa}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-                  <Meter label="Fitness" value={player.fitness} />
-                  <Meter label="Morale" value={player.morale} color={mor.color} hint={mor.label} />
+                  <Meter label="Kondisyon" value={player.fitness} />
+                  <Meter label="Moral" value={player.morale} color={mor.color} hint={mor.label} />
                   <Meter label="Form" value={player.form} />
-                  <Meter label="Contract" value={Math.min(100, Math.max(0, (player.contract - career.season) * 25))} hint={`${player.contract}`} />
+                  <Meter label="Sözleşme" value={Math.min(100, Math.max(0, (player.contract - career.season) * 25))} hint={`${player.contract}`} />
                 </div>
                 <div className="mt-3 grid grid-cols-4 gap-2 border-t border-white/[0.06] pt-3">
-                  <Small label="Apps" value={`${player.stats.apps}`} />
-                  <Small label="Goals" value={`${player.stats.goals}`} />
-                  <Small label="Assists" value={`${player.stats.assists}`} />
-                  <Small label="Rating" value={avg} />
+                  <Small label="Maç" value={`${player.stats.apps}`} />
+                  <Small label="Gol" value={`${player.stats.goals}`} />
+                  <Small label="Asist" value={`${player.stats.assists}`} />
+                  <Small label="Reyting" value={avg} />
                 </div>
               </div>
             </div>
 
             <div className="panel-flat p-3">
               <div className="mb-2 flex items-center justify-between">
-                <span className="label">Attributes</span>
-                <span className="text-[10px] text-[#5c6672]">Real ratings from the FC database</span>
+                <span className="label">Nitelikler</span>
+                <span className="text-[10px] text-[#5c6672]">FC veritabanından gerçek değerler</span>
               </div>
               <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                 {groups.map((g) => (
@@ -174,11 +176,11 @@ export default function PlayerPage() {
 
           <aside className="space-y-3">
             <div className="panel-flat p-3">
-              <div className="label mb-2">Value</div>
+              <div className="label mb-2">Değer</div>
               <div className="flex items-end justify-between">
                 <div>
                   <div className="num text-[20px] font-bold text-white">{money(player.value)}</div>
-                  <div className="text-[10.5px] text-[#7c8794]">{money(player.wage)} per year</div>
+                  <div className="text-[10.5px] text-[#7c8794]">yıllık {money(player.wage)}</div>
                 </div>
                 <Ring value={Math.min(100, (player.ca / 99) * 100)} size={46} label="CA" />
               </div>
@@ -186,31 +188,42 @@ export default function PlayerPage() {
 
             {!mine && player.clubId ? (
               <div className="panel-flat p-3">
-                <div className="label mb-2">Make an offer</div>
-                <Field label="Transfer fee" value={fee} onChange={setFee} step={100000} />
-                <Field label="Wage per year" value={wage} onChange={setWage} step={10000} />
-                <Field label="Contract years" value={years} onChange={(v) => setYears(Math.max(1, Math.min(5, v)))} step={1} />
+                <div className="label mb-2">Teklif yap</div>
+                <Field label="Bonservis" value={fee} onChange={setFee} step={100000} />
+                <Field label="Yıllık ücret" value={wage} onChange={setWage} step={10000} />
+                <Field label="Sözleşme yılı" value={years} onChange={(v) => setYears(Math.max(1, Math.min(5, v)))} step={1} />
                 <div className="mb-2 space-y-0.5 text-[10.5px] text-[#6b7683]">
-                  <div>Asking price about {money(askingPrice(player))}</div>
-                  <div>Wage demand about {money(wageDemand(player))}</div>
+                  <div>İstenen bonservis yaklaşık {money(askingPrice(player))}</div>
+                  <div>Ücret talebi yaklaşık {money(wageDemand(player))}</div>
                 </div>
                 <button className="btn btn-primary w-full" onClick={() => bid(player.id, fee, wage, years)}>
-                  Submit offer
+                  Teklifi gönder
                 </button>
               </div>
             ) : (
-              <div className="panel-flat p-3 text-[11.5px] leading-5 text-[#8b96a3]">
-                This is your player. Open Tactics to pick him in the eleven, or keep him in the squad rotation.
+              <div className="panel-flat p-3">
+                <div className="label mb-2">Sözleşme yenile</div>
+                <Field label="Yeni yıllık ücret" value={wage} onChange={setWage} step={10000} />
+                <Field label="Yıl" value={years} onChange={(v) => setYears(Math.max(1, Math.min(5, v)))} step={1} />
+                <div className="mb-2 text-[10.5px] text-[#6b7683]">
+                  Mevcut ücret {money(player.wage)} · sözleşme sonu {player.contract}
+                </div>
+                <button className="btn btn-primary w-full" onClick={() => renew(player.id, wage, years)}>
+                  Sözleşme teklif et
+                </button>
+                <div className="mt-2 text-[10.5px] leading-4 text-[#7c8794]">
+                  Oyuncu kadronda. İlk 11 için Taktik ekranını kullan.
+                </div>
               </div>
             )}
 
             <div className="panel-flat p-3">
-              <div className="label mb-2">Quick facts</div>
-              <Fact label="Potential" value={`${player.pa}`} />
-              <Fact label="Position" value={`${player.pos}${player.alt.length ? ` / ${player.alt.join(" / ")}` : ""}`} />
-              <Fact label="Nationality" value={player.nat} />
-              <Fact label="Contract until" value={`${player.contract}`} />
-              <Fact label="On shortlist" value={starred ? "Yes" : "No"} />
+              <div className="label mb-2">Bilgiler</div>
+              <Fact label="Potansiyel" value={`${player.pa}`} />
+              <Fact label="Pozisyon" value={`${player.pos}${player.alt.length ? ` / ${player.alt.join(" / ")}` : ""}`} />
+              <Fact label="Uyruk" value={player.nat} />
+              <Fact label="Sözleşme sonu" value={`${player.contract}`} />
+              <Fact label="Kısa listede" value={starred ? "Evet" : "Hayır"} />
             </div>
           </aside>
         </div>

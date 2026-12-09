@@ -43,6 +43,8 @@ export interface World {
 
 export type Line = "GK" | "DEF" | "MID" | "ATT";
 
+export type TrainingFocus = "balanced" | "attack" | "defence" | "fitness" | "technical";
+
 export interface PlayerStats {
   apps: number;
   goals: number;
@@ -70,6 +72,7 @@ export interface GPlayer {
   morale: number;
   form: number;
   injury: number;
+  ban: number;
   stats: PlayerStats;
   traits: string[];
   listed: boolean;
@@ -165,6 +168,7 @@ export interface Career {
   inbox: Message[];
   offers: Offer[];
   shortlist: string[];
+  training: { focus: TrainingFocus; intensity: 0 | 1 | 2 };
   finances: Record<string, Finance>;
   tactics: Record<string, Tactics>;
   windowOpen: boolean;
@@ -179,6 +183,7 @@ export interface MatchEvent {
   type: "kickoff" | "half" | "full" | "goal" | "shot" | "miss" | "save" | "card" | "sub" | "injury" | "info";
   side: 0 | 1;
   playerId?: string;
+  red?: boolean;
   text: string;
   score: [number, number];
 }

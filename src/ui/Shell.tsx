@@ -6,27 +6,29 @@ import { fmtShort, money, sortTable } from "../game/core";
 import { nextUserFixture } from "../game/season";
 
 const NAV: { id: Screen; label: string; icon: IconName }[] = [
-  { id: "home", label: "Overview", icon: "home" },
-  { id: "inbox", label: "Inbox", icon: "inbox" },
-  { id: "squad", label: "Squad", icon: "squad" },
-  { id: "tactics", label: "Tactics", icon: "tactics" },
-  { id: "transfers", label: "Transfers", icon: "transfers" },
-  { id: "fixtures", label: "Fixtures", icon: "fixtures" },
-  { id: "table", label: "League", icon: "table" },
-  { id: "club", label: "Club", icon: "club" },
+  { id: "home", label: "Genel Bakış", icon: "home" },
+  { id: "inbox", label: "Gelen Kutusu", icon: "inbox" },
+  { id: "squad", label: "Kadro", icon: "squad" },
+  { id: "tactics", label: "Taktik", icon: "tactics" },
+  { id: "training", label: "Antrenman", icon: "chart" },
+  { id: "transfers", label: "Transfer", icon: "transfers" },
+  { id: "fixtures", label: "Fikstür", icon: "fixtures" },
+  { id: "table", label: "Lig", icon: "table" },
+  { id: "club", label: "Kulüp", icon: "club" },
 ];
 
 const TITLES: Partial<Record<Screen, string>> = {
-  home: "Overview",
-  inbox: "Inbox",
-  squad: "Squad",
-  tactics: "Tactics",
-  transfers: "Transfers",
-  fixtures: "Fixtures",
-  table: "League",
-  club: "Club",
-  match: "Match day",
-  season: "Season review",
+  home: "Genel Bakış",
+  inbox: "Gelen Kutusu",
+  squad: "Kadro",
+  tactics: "Taktik",
+  training: "Antrenman",
+  transfers: "Transfer",
+  fixtures: "Fikstür",
+  table: "Lig",
+  club: "Kulüp",
+  match: "Maç",
+  season: "Sezon Özeti",
 };
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -47,7 +49,7 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 flex-col border-r border-white/[0.06] bg-[#080a0c]/80 backdrop-blur-xl md:flex">
+      <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 flex-col border-r border-white/[0.06] bg-[#080a0c]/85 backdrop-blur-xl md:flex">
         <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
           <div className="grid h-8 w-8 place-items-center rounded-[10px] bg-gradient-to-br from-[#4be7a6] to-[#19a973] text-[13px] font-black text-[#04140d] shadow-[0_8px_20px_-8px_rgba(61,220,151,0.9)]">
             T
@@ -57,7 +59,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        <div className="mx-3 mb-4 rounded-[14px] border border-white/[0.06] bg-white/[0.025] p-3">
+        <div className="mx-3 mb-3 rounded-[14px] border border-white/[0.06] bg-white/[0.025] p-3">
           <div className="flex items-center gap-2.5">
             <Crest club={club} size={34} />
             <div className="min-w-0 flex-1">
@@ -69,17 +71,17 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
           <div className="mt-2.5 grid grid-cols-2 gap-2">
             <div className="rounded-lg bg-black/25 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">Budget</div>
+              <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">Bütçe</div>
               <div className="num text-[11.5px] font-semibold text-[#dbe3ea]">{money(fin?.transferBudget ?? 0)}</div>
             </div>
             <div className="rounded-lg bg-black/25 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">Balance</div>
+              <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">Kasa</div>
               <div className="num text-[11.5px] font-semibold text-[#dbe3ea]">{money(fin?.balance ?? 0)}</div>
             </div>
           </div>
         </div>
 
-        <nav className="flex-1 px-2.5">
+        <nav className="flex-1 overflow-y-auto px-2.5">
           {NAV.map((n) => {
             const active = screen === n.id;
             return (
@@ -107,7 +109,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             className="flex w-full items-center gap-2 rounded-[10px] border border-white/[0.07] bg-white/[0.02] px-2.5 py-2 text-[11.5px] text-[#7c8794] transition hover:border-white/[0.14] hover:text-[#dbe3ea]"
           >
             <Icon name="search" size={13} />
-            <span className="flex-1 text-left">Quick search</span>
+            <span className="flex-1 text-left">Hızlı arama</span>
             <span className="rounded border border-white/10 px-1 text-[9px]">⌘K</span>
           </button>
           <div className="mt-3 flex items-center gap-2 px-1">
@@ -116,7 +118,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             </div>
             <div className="min-w-0">
               <div className="truncate text-[11.5px] font-medium text-[#dbe3ea]">{career.manager}</div>
-              <div className="text-[9.5px] text-[#6b7683]">Manager</div>
+              <div className="text-[9.5px] text-[#6b7683]">Teknik Direktör</div>
             </div>
           </div>
         </div>
@@ -138,10 +140,10 @@ export default function Shell({ children }: { children: ReactNode }) {
 
           {next && (
             <div className="ml-1 hidden items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.03] px-3 py-1.5 lg:flex">
-              <span className="label !text-[9px] !tracking-[0.1em]">Next</span>
+              <span className="label !text-[9px] !tracking-[0.1em]">Sıradaki</span>
               <Crest club={career.clubs[next.home]} size={16} />
               <span className="text-[11.5px] text-[#dbe3ea]">{career.clubs[next.home].name}</span>
-              <span className="text-[10px] text-[#4c5661]">vs</span>
+              <span className="text-[10px] text-[#4c5661]">-</span>
               <Crest club={career.clubs[next.away]} size={16} />
               <span className="text-[11.5px] text-[#dbe3ea]">{career.clubs[next.away].name}</span>
               <span className="num ml-1 text-[10.5px] text-[#7c8794]">{fmtShort(next.date)}</span>
@@ -156,21 +158,21 @@ export default function Shell({ children }: { children: ReactNode }) {
                   : "border-white/10 bg-white/[0.03] text-[#7c8794]"
               }`}
             >
-              {career.windowOpen ? "Window open" : "Window closed"}
+              {career.windowOpen ? "Transfer açık" : "Transfer kapalı"}
             </span>
-            <button className="btn btn-ghost !px-2.5" onClick={openPalette} title="Search (⌘K)">
+            <button className="btn btn-ghost !px-2.5" onClick={openPalette} title="Ara (⌘K)">
               <Icon name="search" size={14} />
             </button>
             {screen !== "match" && (
               <button className="btn btn-primary" onClick={continueGame}>
-                Continue
+                Devam
                 <Icon name="skip" size={11} />
               </button>
             )}
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>
+        <main className="fade-up mx-auto w-full max-w-[1500px] flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 /**
- * Builds data/world.json from the EA FC player CSV snapshot.
+ * Builds public/data/world.json from the EA FC player CSV snapshot.
  *
  * Source: EA FC 27 career-mode player database (public CSV snapshot).
  * Run: bun run data
@@ -50,8 +50,7 @@ function parseCsv(text: string): Row[] {
   });
 }
 
-/** Leagues we ship, in menu order. name = name in the source data. */
-const LEAGUES: {
+interface LeagueDef {
   id: string;
   name: string;
   country: string;
@@ -59,21 +58,57 @@ const LEAGUES: {
   source: string;
   clubs: number;
   rep: number;
-}[] = [
-  { id: "eng1", name: "Premier League", country: "England", tier: 1, source: "Premier League", clubs: 20, rep: 90 },
-  { id: "eng2", name: "EFL Championship", country: "England", tier: 2, source: "EFL Championship", clubs: 24, rep: 70 },
-  { id: "esp1", name: "LaLiga", country: "Spain", tier: 1, source: "LALIGA EA SPORTS", clubs: 20, rep: 86 },
-  { id: "esp2", name: "LaLiga Hypermotion", country: "Spain", tier: 2, source: "LALIGA HYPERMOTION", clubs: 22, rep: 65 },
-  { id: "ita1", name: "Serie A", country: "Italy", tier: 1, source: "Serie A Enilive", clubs: 20, rep: 85 },
-  { id: "ita2", name: "Serie B", country: "Italy", tier: 2, source: "Serie BKT", clubs: 20, rep: 64 },
-  { id: "ger1", name: "Bundesliga", country: "Germany", tier: 1, source: "Bundesliga", clubs: 18, rep: 85 },
-  { id: "ger2", name: "2. Bundesliga", country: "Germany", tier: 2, source: "Bundesliga 2", clubs: 18, rep: 65 },
-  { id: "fra1", name: "Ligue 1", country: "France", tier: 1, source: "Ligue 1 McDonald's", clubs: 18, rep: 82 },
-  { id: "fra2", name: "Ligue 2", country: "France", tier: 2, source: "Ligue 2 BKT", clubs: 18, rep: 62 },
-  { id: "ned1", name: "Eredivisie", country: "Netherlands", tier: 1, source: "Eredivisie", clubs: 18, rep: 76 },
-  { id: "por1", name: "Liga Portugal", country: "Portugal", tier: 1, source: "Liga Portugal", clubs: 18, rep: 76 },
-  { id: "tur1", name: "Süper Lig", country: "Türkiye", tier: 1, source: "Trendyol Süper Lig", clubs: 18, rep: 75 },
-  { id: "bel1", name: "Pro League", country: "Belgium", tier: 1, source: "1A Pro League", clubs: 16, rep: 72 },
+}
+
+/** Every league we ship. Names are Turkish. */
+const LEAGUES: LeagueDef[] = [
+  { id: "eng1", name: "Premier Lig", country: "İngiltere", tier: 1, source: "Premier League", clubs: 20, rep: 90 },
+  { id: "eng2", name: "Championship", country: "İngiltere", tier: 2, source: "EFL Championship", clubs: 24, rep: 70 },
+  { id: "eng3", name: "League One", country: "İngiltere", tier: 3, source: "EFL League One", clubs: 24, rep: 58 },
+  { id: "eng4", name: "League Two", country: "İngiltere", tier: 4, source: "EFL League Two", clubs: 24, rep: 52 },
+  { id: "esp1", name: "LaLiga", country: "İspanya", tier: 1, source: "LALIGA EA SPORTS", clubs: 20, rep: 87 },
+  { id: "esp2", name: "LaLiga Hypermotion", country: "İspanya", tier: 2, source: "LALIGA HYPERMOTION", clubs: 22, rep: 66 },
+  { id: "ita1", name: "Serie A", country: "İtalya", tier: 1, source: "Serie A Enilive", clubs: 20, rep: 86 },
+  { id: "ita2", name: "Serie B", country: "İtalya", tier: 2, source: "Serie BKT", clubs: 20, rep: 65 },
+  { id: "ger1", name: "Bundesliga", country: "Almanya", tier: 1, source: "Bundesliga", clubs: 18, rep: 86 },
+  { id: "ger2", name: "2. Bundesliga", country: "Almanya", tier: 2, source: "Bundesliga 2", clubs: 18, rep: 66 },
+  { id: "ger3", name: "3. Liga", country: "Almanya", tier: 3, source: "3. Liga", clubs: 20, rep: 55 },
+  { id: "fra1", name: "Ligue 1", country: "Fransa", tier: 1, source: "Ligue 1 McDonald's", clubs: 18, rep: 84 },
+  { id: "fra2", name: "Ligue 2", country: "Fransa", tier: 2, source: "Ligue 2 BKT", clubs: 18, rep: 63 },
+  { id: "ned1", name: "Eredivisie", country: "Hollanda", tier: 1, source: "Eredivisie", clubs: 18, rep: 78 },
+  { id: "por1", name: "Liga Portugal", country: "Portekiz", tier: 1, source: "Liga Portugal", clubs: 18, rep: 78 },
+  { id: "tur1", name: "Süper Lig", country: "Türkiye", tier: 1, source: "Trendyol Süper Lig", clubs: 18, rep: 77 },
+  { id: "bel1", name: "Pro League", country: "Belçika", tier: 1, source: "1A Pro League", clubs: 16, rep: 74 },
+  { id: "sco1", name: "Scottish Premiership", country: "İskoçya", tier: 1, source: "Scottish Premiership", clubs: 12, rep: 70 },
+  { id: "aut1", name: "Avusturya Bundesliga", country: "Avusturya", tier: 1, source: "Ö. Bundesliga", clubs: 12, rep: 70 },
+  { id: "sui1", name: "İsviçre Süper Ligi", country: "İsviçre", tier: 1, source: "Brack Super League", clubs: 12, rep: 69 },
+  { id: "pol1", name: "Ekstraklasa", country: "Polonya", tier: 1, source: "Ekstraklasa", clubs: 18, rep: 67 },
+  { id: "gre1", name: "Yunanistan Süper Ligi", country: "Yunanistan", tier: 1, source: "Hellas Liga", clubs: 14, rep: 67 },
+  { id: "cze1", name: "Çekya Liga", country: "Çekya", tier: 1, source: "Česká Liga", clubs: 16, rep: 65 },
+  { id: "ukr1", name: "Ukrayna Ligi", country: "Ukrayna", tier: 1, source: "Ukrayina Liha", clubs: 16, rep: 68 },
+  { id: "cro1", name: "Hırvatistan Ligi", country: "Hırvatistan", tier: 1, source: "Liga Hrvatska", clubs: 10, rep: 64 },
+  { id: "cyp1", name: "Kıbrıs Ligi", country: "Kıbrıs", tier: 1, source: "Liga Cyprus", clubs: 12, rep: 60 },
+  { id: "hun1", name: "Macaristan Ligi", country: "Macaristan", tier: 1, source: "Magyar Liga", clubs: 10, rep: 60 },
+  { id: "bul1", name: "Bulgaristan Ligi", country: "Bulgaristan", tier: 1, source: "Liga Bulgaria", clubs: 10, rep: 58 },
+  { id: "srb1", name: "Sırbistan Ligi", country: "Sırbistan", tier: 1, source: "Super Liga", clubs: 12, rep: 60 },
+  { id: "den1", name: "Danimarka Süper Ligi", country: "Danimarka", tier: 1, source: "SUPERLIGA", clubs: 12, rep: 68 },
+  { id: "swe1", name: "İsveç Allsvenskan", country: "İsveç", tier: 1, source: "Allsvenskan", clubs: 16, rep: 66 },
+  { id: "nor1", name: "Norveç Eliteserien", country: "Norveç", tier: 1, source: "Eliteserien", clubs: 16, rep: 66 },
+  { id: "fin1", name: "Finlandiya Ligi", country: "Finlandiya", tier: 1, source: "Finnliiga", clubs: 12, rep: 55 },
+  { id: "irl1", name: "İrlanda Premier Ligi", country: "İrlanda", tier: 1, source: "SSE Airtricity Men's Premier Division", clubs: 10, rep: 55 },
+  { id: "arg1", name: "Arjantin Ligi", country: "Arjantin", tier: 1, source: "LPF", clubs: 24, rep: 76 },
+  { id: "bra1", name: "Brezilya Ligi", country: "Brezilya", tier: 1, source: "Liga do Brasil", clubs: 20, rep: 78 },
+  { id: "usa1", name: "MLS", country: "ABD", tier: 1, source: "MLS", clubs: 24, rep: 72 },
+  { id: "mex1", name: "Liga MX", country: "Meksika", tier: 1, source: "Liga BBVA MX", clubs: 18, rep: 73 },
+  { id: "sau1", name: "Suudi Arabistan Ligi", country: "Suudi Arabistan", tier: 1, source: "ROSHN Saudi League", clubs: 18, rep: 74 },
+  { id: "kor1", name: "K League 1", country: "Güney Kore", tier: 1, source: "K League 1", clubs: 12, rep: 63 },
+  { id: "chn1", name: "Çin Süper Ligi", country: "Çin", tier: 1, source: "CSL", clubs: 16, rep: 62 },
+  { id: "aus1", name: "A-League", country: "Avustralya", tier: 1, source: "Isuzu UTE A League", clubs: 12, rep: 62 },
+  { id: "ind1", name: "Hindistan Süper Ligi", country: "Hindistan", tier: 1, source: "ISL", clubs: 10, rep: 55 },
+  { id: "col1", name: "Kolombiya Ligi", country: "Kolombiya", tier: 1, source: "Liga Colombia", clubs: 8, rep: 60 },
+  { id: "aze1", name: "Azerbaycan Ligi", country: "Azerbaycan", tier: 1, source: "Liga Azerbaijan", clubs: 8, rep: 56 },
+  { id: "uae1", name: "BAE Ligi", country: "BAE", tier: 1, source: "United Emirates League", clubs: 10, rep: 60 },
+  { id: "tha1", name: "Tayland Ligi", country: "Tayland", tier: 1, source: "Thailand League", clubs: 8, rep: 52 },
 ];
 
 const POS_LINE: Record<string, "GK" | "DEF" | "MID" | "ATT"> = {
@@ -142,6 +177,7 @@ const CLUB_COLORS: Record<string, [string, string]> = {
   "Nott'm Forest": ["#DD0000", "#FFFFFF"],
   Sunderland: ["#EB172B", "#FFFFFF"],
   Spurs: ["#FFFFFF", "#132257"],
+  "West Ham": ["#7A263A", "#1BB1E7"],
   "Real Madrid": ["#FFFFFF", "#FEBE10"],
   Barcelona: ["#A50044", "#004D98"],
   "Atlético Madrid": ["#CB3524", "#272E61"],
@@ -170,18 +206,40 @@ const CLUB_COLORS: Record<string, [string, string]> = {
   "AS Monaco": ["#E63312", "#FFFFFF"],
   "Olympique Lyonnais": ["#FFFFFF", "#DA001A"],
   "LOSC Lille": ["#E01E13", "#FFFFFF"],
+  Galatasaray: ["#A90432", "#FDB912"],
+  Fenerbahçe: ["#FFED00", "#00285E"],
+  Beşiktaş: ["#000000", "#FFFFFF"],
+  Trabzonspor: ["#7A1230", "#5AA9E6"],
   Ajax: ["#D2122E", "#FFFFFF"],
   PSV: ["#EE2223", "#FFFFFF"],
   Feyenoord: ["#FFFFFF", "#CC0000"],
   "SL Benfica": ["#E30613", "#FFFFFF"],
   "FC Porto": ["#00428C", "#FFFFFF"],
   "Sporting CP": ["#008057", "#FFFFFF"],
-  Galatasaray: ["#A90432", "#FDB912"],
-  Fenerbahçe: ["#FFED00", "#00285E"],
-  Beşiktaş: ["#000000", "#FFFFFF"],
   "Club Brugge": ["#1B3D6D", "#000000"],
   Anderlecht: ["#5C2E91", "#FFFFFF"],
+  Celtic: ["#018749", "#FFFFFF"],
+  Rangers: ["#1B458F", "#FFFFFF"],
+  "River Plate": ["#FFFFFF", "#DA291C"],
+  "Boca Juniors": ["#0D47A1", "#F7C600"],
+  Flamengo: ["#C8102E", "#000000"],
+  Palmeiras: ["#006437", "#FFFFFF"],
 };
+
+function pickColor(seed: string, which: number) {
+  const real = CLUB_COLORS[seed];
+  if (real) return real[which];
+  const palette = [
+    ["#d8192f", "#ffffff"], ["#0b57c4", "#ffffff"], ["#57a8e0", "#16305e"], ["#e0301e", "#f6c93e"],
+    ["#2a3f8f", "#ffffff"], ["#ef3038", "#1b3f94"], ["#7b2436", "#39b8e8"], ["#12a05c", "#ffffff"],
+    ["#f0b429", "#143c8c"], ["#b3123c", "#ffffff"], ["#4a4f57", "#e33342"], ["#1a76c9", "#ffffff"],
+    ["#d81e2c", "#1a1a1a"], ["#c9a227", "#1b2740"], ["#6d3fa8", "#ffffff"], ["#0f8f7d", "#f3d250"],
+  ];
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  const pair = palette[h % palette.length];
+  return pair[which];
+}
 
 const usedClubIds = new Set<string>();
 
@@ -201,32 +259,31 @@ for (const lg of LEAGUES) {
       const avg = top11.reduce((a, b) => a + b, 0) / Math.max(1, top11.length);
       return { name, list, avg, size: list.length };
     })
-    .filter((c) => c.size >= 14)
+    .filter((c) => c.size >= 13)
     .sort((a, b) => b.avg - a.avg)
     .slice(0, lg.clubs);
 
   const leagueClubs: string[] = [];
   for (const c of ranked) {
     let id = `c-${slug(c.name)}`;
-    while (usedClubIds.has(id)) id = `${id}-x`;
+    while (usedClubIds.has(id)) id = `${id}-2`;
     usedClubIds.add(id);
     leagueClubs.push(id);
     clubs.push({
       id,
       name: c.name,
       leagueId: lg.id,
-      reputation: Math.round(Math.max(45, Math.min(95, c.avg - 12))),
+      reputation: Math.round(Math.max(38, Math.min(95, c.avg - 12))),
       stadium: "",
       colors: [pickColor(c.name, 0), pickColor(c.name, 1)],
     });
 
-    const squad = c.list
-      .sort((a, b) => num(b.overall_rating) - num(a.overall_rating))
-      .slice(0, 28);
+    const squad = c.list.sort((a, b) => num(b.overall_rating) - num(a.overall_rating)).slice(0, 26);
     for (const p of squad) {
       const pos = (p.position || "CM").toUpperCase();
       const ovr = num(p.overall_rating);
       const age = ageOf(p.birthdate);
+      const value = valueOf(ovr, age);
       players.push({
         id: `p-${p.player_id}`,
         name: p.common_name || `${p.first_name} ${p.last_name}`.trim(),
@@ -242,10 +299,9 @@ for (const lg of LEAGUES) {
         age,
         foot: p.preferred_foot === "Left" ? "L" : "R",
         ovr,
-        pa: potentialOf(ovr, age),
-        value: valueOf(ovr, age),
-        wage: wageOf(valueOf(ovr, age)),
-        num: num(p.height_cm) ? 0 : 0,
+        pa: Math.min(99, ovr + (age <= 18 ? 12 : age <= 20 ? 9 : age <= 22 ? 6 : age <= 24 ? 3 : age <= 26 ? 1 : 0)),
+        value,
+        wage: wageOf(value),
         a: [
           num(p.pace), num(p.shooting), num(p.passing), num(p.dribbling), num(p.defending), num(p.physicality),
           num(p.attacking_finishing), num(p.attacking_short_passing), num(p.mentality_vision),
@@ -259,6 +315,7 @@ for (const lg of LEAGUES) {
       });
     }
   }
+  if (leagueClubs.length < 8) continue;
   leagues.push({
     id: lg.id,
     name: lg.name,
@@ -267,26 +324,6 @@ for (const lg of LEAGUES) {
     reputation: lg.rep,
     clubIds: leagueClubs,
   });
-}
-
-function potentialOf(ovr: number, age: number) {
-  const room = age <= 18 ? 12 : age <= 20 ? 9 : age <= 22 ? 6 : age <= 24 ? 3 : age <= 26 ? 1 : 0;
-  return Math.min(99, ovr + room);
-}
-
-function pickColor(seed: string, which: number) {
-  const real = CLUB_COLORS[seed];
-  if (real) return real[which];
-  const palette = [
-    ["#d8192f", "#ffffff"], ["#0b57c4", "#ffffff"], ["#57a8e0", "#16305e"], ["#e0301e", "#f6c93e"],
-    ["#2a3f8f", "#ffffff"], ["#ef3038", "#1b3f94"], ["#7b2436", "#39b8e8"], ["#12a05c", "#ffffff"],
-    ["#f0b429", "#143c8c"], ["#b3123c", "#ffffff"], ["#4a4f57", "#e33342"], ["#1a76c9", "#ffffff"],
-    ["#d81e2c", "#1a1a1a"], ["#c9a227", "#1b2740"], ["#6d3fa8", "#ffffff"], ["#0f8f7d", "#f3d250"],
-  ];
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  const pair = palette[h % palette.length];
-  return pair[which];
 }
 
 await mkdir("public/data", { recursive: true });

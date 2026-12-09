@@ -21,68 +21,68 @@ export default function Club() {
         <div>
           <h1 className="text-2xl font-bold text-white">{club.name}</h1>
           <div className="text-[12px] text-[#9fb0ac]">
-            {league.name} · {league.country} · Reputation {club.reputation}
+            {league.name} · {league.country} · İtibar {club.reputation}
           </div>
-          <div className="mt-1 text-[11px] text-[#7f918d]">Manager: {career.manager}</div>
+          <div className="mt-1 text-[11px] text-[#7f918d]">Teknik direktör: {career.manager}</div>
         </div>
         <div className="ml-auto grid grid-cols-3 gap-6 text-right">
           <div>
-            <div className="label">Position</div>
+            <div className="label">Sıra</div>
             <div className="num text-xl font-bold text-white">{pos > 0 ? pos : "—"}</div>
           </div>
           <div>
-            <div className="label">Squad value</div>
+            <div className="label">Kadro değeri</div>
             <div className="num text-xl font-bold text-white">{money(squadValue)}</div>
           </div>
           <div>
-            <div className="label">Average CA</div>
+            <div className="label">Ort. güç</div>
             <div className="num text-xl font-bold" style={{ color: caColor(avg) }}>{avg}</div>
           </div>
         </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Finances">
+        <Panel title="Finans">
           <div className="space-y-3 p-4">
-            <Line label="Balance" value={money(fin.balance)} />
-            <Line label="Transfer budget" value={money(fin.transferBudget)} />
-            <Line label="Wage budget" value={money(fin.wageBudget)} />
-            <Line label="Wage bill" value={money(wageBill)} />
+            <Line label="Kasa" value={money(fin.balance)} />
+            <Line label="Transfer bütçesi" value={money(fin.transferBudget)} />
+            <Line label="Ücret bütçesi" value={money(fin.wageBudget)} />
+            <Line label="Ücret yükü" value={money(wageBill)} />
             <div>
-              <div className="label mb-1">Wage budget usage</div>
+              <div className="label mb-1">Ücret bütçesi kullanımı</div>
               <Bar value={(wageBill / Math.max(1, fin.wageBudget)) * 100} color={wageBill > fin.wageBudget ? "#f87171" : "#34d399"} />
             </div>
           </div>
         </Panel>
 
-        <Panel title="The board">
+        <Panel title="Yönetim">
           <div className="space-y-4 p-4">
             <div>
-              <div className="label">Season objective</div>
+              <div className="label">Sezon hedefi</div>
               <div className="text-[14px] font-medium text-[#eaf2ef]">{career.boardTarget}</div>
             </div>
             <div>
-              <div className="label mb-1">Board confidence</div>
+              <div className="label mb-1">Yönetim güveni</div>
               <div className="flex items-center gap-2">
                 <Bar value={career.boardConfidence} color={career.boardConfidence > 55 ? "#34d399" : "#f59e0b"} />
                 <span className="num text-[12px] text-[#dbe6e3]">{career.boardConfidence}%</span>
               </div>
             </div>
             <div className="text-[12px] leading-5 text-[#9fb0ac]">
-              The board watches results and the wage bill. Keep confidence high to stay in the job.
+              Yönetim sonuçları ve ücret yükünü takip eder. Güveni yüksek tut, işini koru.
             </div>
           </div>
         </Panel>
       </div>
 
-      <Panel title="Squad breakdown">
+      <Panel title="Kadro dağılımı">
         <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-4">
           {(["GK", "DEF", "MID", "ATT"] as const).map((line) => {
             const group = squad.filter((p) => p.line === line).sort((a, b) => b.ca - a.ca);
             return (
               <div key={line} className="rounded-lg border border-[#1e2a28] bg-[#0e1514] p-3">
                 <div className="mb-1 flex items-center justify-between">
-                  <span className="label">{line === "DEF" ? "Defenders" : line === "MID" ? "Midfielders" : line === "ATT" ? "Attackers" : "Keepers"}</span>
+                  <span className="label">{line === "DEF" ? "Defans" : line === "MID" ? "Orta saha" : line === "ATT" ? "Hücum" : "Kaleciler"}</span>
                   <span className="num text-[11px] text-[#7f918d]">{group.length}</span>
                 </div>
                 {group.slice(0, 4).map((p) => (

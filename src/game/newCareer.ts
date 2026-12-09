@@ -33,6 +33,7 @@ export function newCareer(world: World, clubId: string, manager: string): Career
       morale: 62 + rint(makeRng(ca * 13 + age), 0, 18),
       form: 50 + rint(makeRng(ca * 29 + age), 0, 20),
       injury: 0,
+      ban: 0,
       stats: { apps: 0, goals: 0, assists: 0, ratingSum: 0 },
       traits: p.traits,
       listed: false,
@@ -80,6 +81,7 @@ export function newCareer(world: World, clubId: string, manager: string): Career
     inbox: [],
     offers: [],
     shortlist: [],
+    training: { focus: "balanced", intensity: 1 },
     finances,
     tactics: {},
     windowOpen: true,
@@ -94,7 +96,7 @@ export function newCareer(world: World, clubId: string, manager: string): Career
   const sorted = [...league.clubIds].sort((a, b) => clubs[b].reputation - clubs[a].reputation);
   const rank = sorted.indexOf(clubId) + 1;
   const objective =
-    rank <= 2 ? "Win the title" : rank <= 5 ? `Finish in the top ${Math.max(3, Math.round(size * 0.15))}` : rank <= 10 ? "Finish in the top half" : `Avoid relegation (finish above ${size - 2}th)`;
+    rank <= 2 ? "Şampiyon ol" : rank <= 5 ? `İlk ${Math.max(3, Math.round(size * 0.15))} içinde bitir` : rank <= 10 ? "İlk yarıyı bitir" : "Küme düşmekten kurtul";
   career.boardTarget = objective;
 
   const top = sorted.slice(0, 4).map((id) => clubs[id].name);
@@ -102,18 +104,18 @@ export function newCareer(world: World, clubId: string, manager: string): Career
     {
       id: "m-welcome",
       date: career.date,
-      from: "The Board",
-      subject: `Welcome to ${clubs[clubId].name}`,
-      body: `The board is pleased to appoint you as the new manager of ${clubs[clubId].name}. Our objective for this season: ${objective}.\n\nYou have ${money(finances[clubId].transferBudget)} available for transfers. The ${league.name} is a long season — the fans expect commitment.\n\nGood luck.`,
+      from: "Yönetim",
+      subject: `${clubs[clubId].name} ailesine hoş geldiniz`,
+      body: `${clubs[clubId].name} kulübü sizi yeni teknik direktör olarak atadı. Bu sezonki hedefimiz: ${objective}.\n\nTransfer için ${money(finances[clubId].transferBudget)} bütçeniz var. ${league.name} uzun bir sezon; taraftar emek bekliyor.\n\nBaşarılar.`,
       read: false,
       tone: "board",
     },
     {
       id: "m-squad",
       date: career.date,
-      from: "Assistant Manager",
-      subject: "Squad report",
-      body: `I have looked at the squad. ${squads[clubId].length} players are registered. The strongest sides this year look like ${top.join(", ")}.\n\nPick your tactics on the Tactics screen and we can start.`,
+      from: "Yardımcı Antrenör",
+      subject: "Kadro raporu",
+      body: `Kadroyu inceledim. ${squads[clubId].length} oyuncu kayıtlı. Ligin en güçlü takımları: ${top.join(", ")}.\n\nTaktik ekranından dizilişini seç, başlayalım.`,
       read: false,
       tone: "info",
     },
@@ -126,6 +128,52 @@ export function newCareer(world: World, clubId: string, manager: string): Career
   }
 
   return career;
+}
+
+/** Generate young players for a club (used for thin squads and the yearly youth intake). */
+export function generateYouth(career: Career, clubId: string, count: number, seed = 999) {
+  const rng = makeRng(seed);
+  const first = ["Luca", "Marco", "Deniz", "Tom", "Jonas", "Ali", "Pedro", "Nico", "Kenan", "Owen", "Hugo", "Milan", "Emre", "Kerem", "Arda", "Efe"];
+  const last = ["Silva", "Yılmaz", "Novak", "Duarte", "Mertens", "Okafor", "Bianchi", "Kovac", "Lindqvist", "Moreau", "Hansen", "Reyes", "Demir", "Aydın", "Kaya", "Şahin"];
+  const positions: [string, "GK" | "DEF" | "MID" | "ATT"][] = [
+    ["GK", "GK"], ["CB", "DEF"], ["LB", "DEF"], ["RB", "DEF"],
+    ["DM", "MID"], ["CM", "MID"], ["AM", "MID"],
+    ["ST", "ATT"], ["RW", "ATT"], ["LW", "ATT"],
+  ];
+  const rep = career.clubs[clubId].reputation;
+  for (let i = 0; i < count; i++) {
+    const [pos, line] = positions[rint(rng, 0, positions.length - 1)];
+    const ca = Math.max(40, Math.min(70, Math.round(rep * 0.52 + rint(rng, -8, 7))));
+    const age = rint(rng, 16, 19);
+    const id = `y-${clubId}-${career.season}-${i}-${Math.floor(rng() * 1e9).toString(36)}`;
+    const a = Array.from({ length: 24 }, () => Math.max(22, Math.min(85, ca + rint(rng, -12, 12))));
+    career.players[id] = {
+      id,
+      clubId,
+      name: `${first[rint(rng, 0, first.length - 1)]} ${last[rint(rng, 0, last.length - 1)]}`,
+      pos,
+      line,
+      alt: [],
+      nat: "—",
+      age,
+      foot: rng() > 0.25 ? "R" : "L",
+      ca,
+      pa: Math.min(99, ca + rint(rng, 8, 22)),
+      a,
+      value: marketValue(ca, age),
+      wage: wageFor(ca, age),
+      contract: career.season + 3,
+      fitness: 90,
+      morale: 70,
+      form: 50,
+      injury: 0,
+      ban: 0,
+      stats: { apps: 0, goals: 0, assists: 0, ratingSum: 0 },
+      traits: [],
+      listed: false,
+    };
+    (career.squads[clubId] ??= []).push(id);
+  }
 }
 
 /** Fill thin squads (fewer than 16 players) with generated youth players. */
@@ -167,6 +215,7 @@ export function padSquads(career: Career) {
         morale: 65,
         form: 50,
         injury: 0,
+        ban: 0,
         stats: { apps: 0, goals: 0, assists: 0, ratingSum: 0 },
         traits: [],
         listed: false,

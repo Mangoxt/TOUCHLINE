@@ -13,7 +13,7 @@ export default function Inbox() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-      <Panel title={`Inbox · ${career.inbox.filter((m) => !m.read).length} unread`}>
+      <Panel title={`Gelen Kutusu · ${career.inbox.filter((m) => !m.read).length} okunmamış`}>
         <div className="max-h-[calc(100vh-190px)] overflow-y-auto">
           {career.inbox.map((m) => (
             <button
@@ -35,7 +35,7 @@ export default function Inbox() {
               <div className={`truncate text-[12px] ${m.read ? "text-[#7f918d]" : "text-[#d7e2df]"}`}>{m.subject}</div>
             </button>
           ))}
-          {career.inbox.length === 0 && <div className="p-4 text-[12px] text-[#7f918d]">No messages.</div>}
+          {career.inbox.length === 0 && <div className="p-4 text-[12px] text-[#7f918d]">Mesaj yok.</div>}
         </div>
       </Panel>
 

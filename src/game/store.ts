@@ -1,7 +1,17 @@
 import { create } from "zustand";
 import type { Career, Fixture, MatchResult, Tactics, World } from "../types";
 import { newCareer, padSquads } from "./newCareer";
-import { advanceToNextMatch, finishMatch, resolveIncoming, startNewSeason, submitBid, acceptCounter } from "./season";
+import {
+  advanceToNextMatch,
+  finishMatch,
+  resolveIncoming,
+  startNewSeason,
+  submitBid,
+  acceptCounter,
+  renewContract,
+  teamTalk,
+} from "./season";
+import type { TrainingFocus } from "../types";
 import { simulateMatch } from "./match";
 import { clearCareer, loadCareer, saveCareer } from "./storage";
 import { autoLineup } from "./core";
@@ -11,6 +21,7 @@ export type Screen =
   | "inbox"
   | "squad"
   | "tactics"
+  | "training"
   | "transfers"
   | "fixtures"
   | "table"
@@ -33,6 +44,9 @@ interface GameState {
   viewPlayer: (id: string) => void;
   closePlayer: () => void;
   toggleShortlist: (id: string) => void;
+  setTraining: (focus: TrainingFocus, intensity: 0 | 1 | 2) => void;
+  renew: (playerId: string, wage: number, years: number) => void;
+  talk: (kind: "motivate" | "calm" | "demand") => void;
   init: () => Promise<void>;
   startCareer: (clubId: string, manager: string) => void;
   go: (s: Screen) => void;
@@ -113,6 +127,34 @@ const createGameStore = () =>
   viewPlayer: (id) => set({ playerId: id }),
 
   closePlayer: () => set({ playerId: null }),
+
+  setTraining: (focus, intensity) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    next.training = { focus, intensity };
+    set({ career: next });
+    persist(next);
+  },
+
+  renew: (playerId, wage, years) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    const res = renewContract(next, playerId, wage, years);
+    set({ career: next, toast: res.message });
+    persist(next);
+  },
+
+  talk: (kind) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    teamTalk(next, kind);
+    set({ career: next });
+    persist(next);
+    get().continueGame();
+  },
 
   toggleShortlist: (id) => {
     const career = get().career;

@@ -72,7 +72,7 @@ export default function MatchScreen() {
   }, [lastGoal]);
 
   if (!live) {
-    return <div className="panel p-6 text-[13px] text-[#8b96a3]">No match loaded. Press Continue to play the next fixture.</div>;
+    return <div className="panel p-6 text-[13px] text-[#8b96a3]">Maç yüklenmedi. Devam düğmesine bas.</div>;
   }
 
   const home = career.clubs[live.home];
@@ -102,7 +102,7 @@ export default function MatchScreen() {
           <div className="flex flex-1 items-center justify-end gap-3">
             <div className="min-w-0 text-right">
               <div className="truncate text-[14px] font-semibold text-white">{home.name}</div>
-              <div className="text-[9.5px] uppercase tracking-wider text-[#7c8794]">Home · {homeT.formation}</div>
+              <div className="text-[9.5px] uppercase tracking-wider text-[#7c8794]">Ev · {homeT.formation}</div>
             </div>
             <Crest club={home} size={44} />
           </div>
@@ -114,7 +114,7 @@ export default function MatchScreen() {
               {score[1]}
             </div>
             <div className="num mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#6ee7b7]">
-              {minute >= 90 ? "FULL TIME" : minute === 45 ? "HALF TIME" : <><span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#3ddc97]" /> {minute}'</>}
+              {minute >= 90 ? "MAÇ SONU" : minute === 45 ? "İLK YARI" : <><span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#3ddc97]" /> {minute}'</>}
             </div>
           </div>
 
@@ -122,7 +122,7 @@ export default function MatchScreen() {
             <Crest club={away} size={44} />
             <div className="min-w-0">
               <div className="truncate text-[14px] font-semibold text-white">{away.name}</div>
-              <div className="text-[9.5px] uppercase tracking-wider text-[#7c8794]">Away · {awayT.formation}</div>
+              <div className="text-[9.5px] uppercase tracking-wider text-[#7c8794]">Deplasman · {awayT.formation}</div>
             </div>
           </div>
         </div>
@@ -154,7 +154,7 @@ export default function MatchScreen() {
           {flash && (
             <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/45">
               <div className="goal-flash px-6 text-center">
-                <div className="display text-[38px] font-extrabold tracking-tight text-[#6ee7b7] drop-shadow-[0_0_30px_rgba(61,220,151,0.5)]">GOAL</div>
+                <div className="display text-[38px] font-extrabold tracking-tight text-[#6ee7b7] drop-shadow-[0_0_30px_rgba(61,220,151,0.5)]">GOL!</div>
                 <div className="mt-1 max-w-[420px] text-[12.5px] text-white">{flash}</div>
               </div>
             </div>
@@ -163,9 +163,9 @@ export default function MatchScreen() {
           {minute === 45 && (
             <div className="absolute inset-0 grid place-items-center bg-black/55">
               <div className="panel px-6 py-4 text-center">
-                <div className="label">Half time</div>
+                <div className="label">İlk yarı</div>
                 <div className="display num text-2xl font-bold text-white">{score[0]} - {score[1]}</div>
-                <div className="mt-1 text-[11px] text-[#8b96a3]">Second half starts soon</div>
+                <div className="mt-1 text-[11px] text-[#8b96a3]">İkinci yarı birazdan başlıyor</div>
               </div>
             </div>
           )}
@@ -173,15 +173,15 @@ export default function MatchScreen() {
           {minute >= 90 && (
             <div className="absolute inset-0 grid place-items-center bg-black/65 backdrop-blur-sm">
               <div className="panel px-8 py-5 text-center">
-                <div className="label">Full time</div>
+                <div className="label">Maç sonu</div>
                 <div className="display num text-3xl font-bold text-white">{score[0]} - {score[1]}</div>
                 <div className="mt-1 text-[11.5px] text-[#8b96a3]">
                   {userHome
-                    ? score[0] > score[1] ? "You win" : score[0] === score[1] ? "You draw" : "You lose"
-                    : score[1] > score[0] ? "You win" : score[1] === score[0] ? "You draw" : "You lose"}
+                    ? score[0] > score[1] ? "Kazandın" : score[0] === score[1] ? "Berabere" : "Kaybettin"
+                    : score[1] > score[0] ? "Kazandın" : score[1] === score[0] ? "Berabere" : "Kaybettin"}
                 </div>
                 <button className="btn btn-primary mt-3" onClick={endMatch}>
-                  Continue <Icon name="arrowRight" size={13} />
+                  Devam <Icon name="arrowRight" size={13} />
                 </button>
               </div>
             </div>
@@ -206,10 +206,10 @@ export default function MatchScreen() {
             ))}
           </div>
           <span className="ml-2 hidden text-[10.5px] text-[#6b7683] sm:block">
-            Attendance {(Math.round((home.reputation * home.reputation) / 12) * 100).toLocaleString("en-GB")}
+            Seyirci {(Math.round((home.reputation * home.reputation) / 12) * 100).toLocaleString("tr-TR")}
           </span>
           <button className="btn btn-ghost ml-auto !px-2.5 !py-1 text-[11px]" onClick={() => { setMinute(90); setPlaying(false); }}>
-            Skip to result
+            Sonuca geç
           </button>
         </div>
       </div>
@@ -225,14 +225,14 @@ export default function MatchScreen() {
                   tab === t ? "bg-white/[0.07] font-semibold text-white" : "text-[#7c8794] hover:text-white"
                 }`}
               >
-                {t}
+                {t === "commentary" ? "Anlatım" : t === "stats" ? "İstatistik" : "Kadrolar"}
               </button>
             ))}
           </div>
 
           {tab === "commentary" && (
             <div className="max-h-[300px] min-h-[180px] overflow-y-auto p-2">
-              {visible.length === 0 && <div className="px-3 py-6 text-center text-[11.5px] text-[#6b7683]">Kick off soon…</div>}
+              {visible.length === 0 && <div className="px-3 py-6 text-center text-[11.5px] text-[#6b7683]">Maç birazdan başlıyor…</div>}
               {[...visible].reverse().map((e, i) => (
                 <div key={`${e.min}-${i}`} className={`flex gap-2.5 rounded-lg px-2 py-1.5 text-[12px] ${e.type === "goal" ? "bg-[#12332a]/50" : ""}`}>
                   <span className="num w-7 shrink-0 text-right text-[10.5px] text-[#5c6672]">{e.min}'</span>
@@ -246,12 +246,12 @@ export default function MatchScreen() {
           {tab === "stats" && (
             <div className="space-y-3 p-4">
               {[
-                ["Possession", `${live.stats[0].possession}%`, `${live.stats[1].possession}%`, live.stats[0].possession, live.stats[1].possession],
-                ["Shots", live.stats[0].shots, live.stats[1].shots, live.stats[0].shots, live.stats[1].shots],
-                ["On target", live.stats[0].onTarget, live.stats[1].onTarget, live.stats[0].onTarget, live.stats[1].onTarget],
-                ["Expected goals", live.stats[0].xg, live.stats[1].xg, live.stats[0].xg, live.stats[1].xg],
-                ["Fouls", live.stats[0].fouls, live.stats[1].fouls, live.stats[0].fouls, live.stats[1].fouls],
-                ["Cards", live.stats[0].cards, live.stats[1].cards, live.stats[0].cards, live.stats[1].cards],
+                ["Topla oynama", `${live.stats[0].possession}%`, `${live.stats[1].possession}%`, live.stats[0].possession, live.stats[1].possession],
+                ["Şut", live.stats[0].shots, live.stats[1].shots, live.stats[0].shots, live.stats[1].shots],
+                ["İsabetli şut", live.stats[0].onTarget, live.stats[1].onTarget, live.stats[0].onTarget, live.stats[1].onTarget],
+                ["Beklenen gol", live.stats[0].xg, live.stats[1].xg, live.stats[0].xg, live.stats[1].xg],
+                ["Faul", live.stats[0].fouls, live.stats[1].fouls, live.stats[0].fouls, live.stats[1].fouls],
+                ["Kart", live.stats[0].cards, live.stats[1].cards, live.stats[0].cards, live.stats[1].cards],
               ].map(([label, a, b, na, nb]) => (
                 <div key={label as string} className="flex items-center gap-3">
                   <span className="num w-9 text-right text-[11.5px] font-semibold text-[#e8edf2]">{a as string}</span>
@@ -297,12 +297,12 @@ export default function MatchScreen() {
 
         <div className="space-y-3.5">
           <div className="panel p-4">
-            <div className="label mb-2">Team shape</div>
+            <div className="label mb-2">Takım düzeni</div>
             <div className="flex items-center gap-3">
               <Crest club={home} size={28} />
               <div className="flex-1">
                 <div className="text-[11.5px] text-[#dbe3ea]">{home.name}</div>
-                <div className="text-[10px] text-[#6b7683]">{homeT.formation} · mentality {homeT.mentality + 1}/5</div>
+                <div className="text-[10px] text-[#6b7683]">{homeT.formation} · zihniyet {homeT.mentality + 1}/5</div>
               </div>
               <span className="num text-[12px] font-semibold text-[#3ddc97]">{live.stats[0].shots}</span>
             </div>
@@ -310,20 +310,20 @@ export default function MatchScreen() {
               <Crest club={away} size={28} />
               <div className="flex-1">
                 <div className="text-[11.5px] text-[#dbe3ea]">{away.name}</div>
-                <div className="text-[10px] text-[#6b7683]">{awayT.formation} · mentality {awayT.mentality + 1}/5</div>
+                <div className="text-[10px] text-[#6b7683]">{awayT.formation} · zihniyet {awayT.mentality + 1}/5</div>
               </div>
               <span className="num text-[12px] font-semibold text-[#3ddc97]">{live.stats[1].shots}</span>
             </div>
           </div>
 
           <div className="panel p-4">
-            <div className="label mb-2">Match stats</div>
+            <div className="label mb-2">Maç istatistikleri</div>
             <div className="space-y-2">
-              <StatRow label="Possession" h={live.stats[0].possession} a={live.stats[1].possession} suffix="%" />
-              <StatRow label="xG" h={live.stats[0].xg} a={live.stats[1].xg} />
-              <StatRow label="On target" h={live.stats[0].onTarget} a={live.stats[1].onTarget} />
+              <StatRow label="Topla oynama" h={live.stats[0].possession} a={live.stats[1].possession} suffix="%" />
+              <StatRow label="Beklenen gol" h={live.stats[0].xg} a={live.stats[1].xg} />
+              <StatRow label="İsabetli şut" h={live.stats[0].onTarget} a={live.stats[1].onTarget} />
               <div className="pt-2">
-                <div className="mb-1 flex justify-between text-[10px] text-[#6b7683]"><span>Ball control</span><span className="num">{live.stats[0].possession}%</span></div>
+                <div className="mb-1 flex justify-between text-[10px] text-[#6b7683]"><span>Top kontrolü</span><span className="num">{live.stats[0].possession}%</span></div>
                 <Bar value={live.stats[0].possession} />
               </div>
             </div>

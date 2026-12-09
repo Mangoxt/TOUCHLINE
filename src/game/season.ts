@@ -1,6 +1,7 @@
 import type { Career, Finance, Fixture, GPlayer } from "../types";
 import { applyResult, autoLineup, marketValue, money, wageFor } from "./core";
 import { buildFixtures, SEASON_START } from "./calendar";
+import { generateYouth } from "./newCareer";
 import { commitMatch, simulateDay } from "./match";
 import { hashSeed, makeRng, rint } from "./rng";
 
@@ -66,19 +67,32 @@ export function isMonday(iso: string) {
 export function weeklyTasks(career: Career, date: string) {
   if (!isMonday(date)) return;
   const rng = makeRng(hashSeed("week" + date + career.season));
+  const training = career.training ?? { focus: "balanced" as const, intensity: 1 as const };
+  const recovery = [13, 9, 5][training.intensity] ?? 9;
+  const injuryRisk = [0.02, 0.035, 0.062][training.intensity] ?? 0.035;
+  const focusBonus = (p: { line: string; pos: string }) => {
+    const f = training.focus;
+    if (f === "balanced") return 1;
+    if (f === "attack") return p.line === "ATT" || p.line === "MID" ? 1.5 : 0.8;
+    if (f === "defence") return p.line === "DEF" || p.line === "GK" ? 1.5 : 0.8;
+    if (f === "fitness") return 1.25;
+    if (f === "technical") return p.line === "MID" || p.line === "ATT" ? 1.45 : 0.9;
+    return 1;
+  };
 
   for (const p of Object.values(career.players)) {
+    if (p.ban > 0) p.ban = Math.max(0, p.ban - 1);
     if (p.injury > 0) {
       p.injury = Math.max(0, p.injury - 1);
       p.fitness = clamp(p.fitness + 4, 30, 100);
       continue;
     }
-    p.fitness = clamp(p.fitness + rint(rng, 5, 14), 20, 100);
+    p.fitness = clamp(p.fitness + rint(rng, Math.max(3, recovery - 4), recovery), 20, 100);
     p.form = clamp(p.form + rint(rng, -4, 4), 10, 100);
     p.morale = clamp(p.morale + (p.morale > 62 ? -1 : 1), 15, 100);
-    if (rng() < 0.035) {
+    if (rng() < injuryRisk) {
       p.injury = rint(rng, 1, 5);
-    } else if (p.age <= 23 && p.ca < p.pa && rng() < 0.28) {
+    } else if (p.age <= 24 && p.ca < p.pa && rng() < 0.26 * focusBonus(p)) {
       p.ca = Math.min(p.pa, p.ca + 1);
       p.value = marketValue(p.ca, p.age);
     } else if (p.age >= 31 && rng() < 0.12) {
@@ -120,9 +134,9 @@ export function weeklyTasks(career: Career, date: string) {
         career.inbox.unshift({
           id: `io-${date}-${target.id}`,
           date,
-          from: "Transfer Desk",
-          subject: `Bid from ${buyer.name} for ${target.name}`,
-          body: `${buyer.name} has made a bid of ${money(fee)} for ${target.name}. Open Transfers to accept or reject it.`,
+          from: "Transfer Ofisi",
+          subject: `${buyer.name}, ${target.name} için teklif verdi`,
+          body: `${buyer.name}, ${target.name} için ${money(fee)} teklif etti. Transfer ekranından kabul edebilir veya reddedebilirsin.`,
           read: false,
           tone: "info",
         });
@@ -190,15 +204,15 @@ export interface BidResult {
 export function submitBid(career: Career, playerId: string, fee: number, wage: number, years: number): BidResult {
   const p = career.players[playerId];
   if (!p || !p.clubId) return { ok: false, message: "Player not found." };
-  if (!career.windowOpen) return { ok: false, message: "The transfer window is closed." };
+  if (!career.windowOpen) return { ok: false, message: "Transfer penceresi kapalı." };
   const fin = career.finances[career.clubId];
-  if (!fin) return { ok: false, message: "No budget." };
+  if (!fin) return { ok: false, message: "Bütçe yok." };
   if (fee > fin.transferBudget) {
-    return { ok: false, message: `That fee is above your transfer budget (${money(fin.transferBudget)}).` };
+    return { ok: false, message: `Bu bonservis transfer bütçenin üstünde (${money(fin.transferBudget)}).` };
   }
   const asking = askingPrice(p);
   if (fee < asking * 0.72) {
-    return { ok: false, message: `${career.clubs[p.clubId].name} reject ${money(fee)}. They want about ${money(asking)}.` };
+    return { ok: false, message: `${career.clubs[p.clubId].name} ${money(fee)} teklifini reddetti. Yaklaşık ${money(asking)} istiyorlar.` };
   }
   if (fee < asking) {
     const offer = {
@@ -217,16 +231,16 @@ export function submitBid(career: Career, playerId: string, fee: number, wage: n
     career.offers.push(offer);
     return {
       ok: false,
-      message: `${career.clubs[p.clubId].name} want ${money(asking)}. You can accept the counter offer in the Offers list.`,
+      message: `${career.clubs[p.clubId].name} ${money(asking)} istiyor. Teklifler listesinden karşı teklifi kabul edebilirsin.`,
       offerId: offer.id,
     };
   }
   const demand = wageDemand(p);
   if (wage < demand * 0.9) {
-    return { ok: false, message: `${p.name} wants wages of about ${money(demand)} per year.` };
+    return { ok: false, message: `${p.name} yıllık yaklaşık ${money(demand)} ücret istiyor.` };
   }
   const squadSize = (career.squads[career.clubId] ?? []).length;
-  if (squadSize >= 32) return { ok: false, message: "Your squad is full (32 players)." };
+  if (squadSize >= 32) return { ok: false, message: "Kadro dolu (32 oyuncu)." };
   fin.transferBudget -= fee;
   career.finances[p.clubId].transferBudget += fee;
   const fromName = career.clubs[p.clubId].name;
@@ -236,13 +250,13 @@ export function submitBid(career: Career, playerId: string, fee: number, wage: n
   career.inbox.unshift({
     id: `t-${playerId}-${career.date}`,
     date: career.date,
-    from: "Transfer Desk",
-    subject: `${p.name} signs from ${fromName}`,
-    body: `${p.name} joins ${career.clubs[career.clubId].name} for ${money(fee)} on a ${years}-year deal at ${money(wage)} per year.`,
+    from: "Transfer Ofisi",
+    subject: `${p.name} ${fromName} kulübünden geldi`,
+    body: `${p.name}, ${career.clubs[career.clubId].name} ile ${money(fee)} bonservis ve yıllık ${money(wage)} ücretle ${years} yıllığına anlaştı.`,
     read: false,
     tone: "good",
   });
-  return { ok: true, message: `${p.name} is now your player.`, completed: true };
+  return { ok: true, message: `${p.name} artık senin oyuncun.`, completed: true };
 }
 
 export function acceptCounter(career: Career, offerId: string): BidResult {
@@ -260,13 +274,13 @@ export function acceptCounter(career: Career, offerId: string): BidResult {
   career.inbox.unshift({
     id: `t2-${o.id}`,
     date: career.date,
-    from: "Transfer Desk",
-    subject: `${p.name} signs`,
-    body: `The counter offer of ${money(o.counterFee)} was accepted. ${p.name} is now your player.`,
+    from: "Transfer Ofisi",
+    subject: `${p.name} transfer tamamlandı`,
+    body: `${money(o.counterFee)} tutarındaki karşı teklif kabul edildi. ${p.name} artık senin oyuncun.`,
     read: false,
     tone: "good",
   });
-  return { ok: true, message: `${p.name} joins for ${money(o.counterFee)}.`, completed: true };
+  return { ok: true, message: `${p.name} ${money(o.counterFee)} karşılığında katıldı.`, completed: true };
 }
 
 export function resolveIncoming(career: Career, offerId: string, accept: boolean) {
@@ -287,9 +301,9 @@ export function resolveIncoming(career: Career, offerId: string, accept: boolean
   career.inbox.unshift({
     id: `sale-${offerId}`,
     date: career.date,
-    from: "Transfer Desk",
-    subject: `${p.name} sold to ${career.clubs[o.fromClubId].name}`,
-    body: `${p.name} has left for ${money(o.fee)}. The money is added to your transfer budget.`,
+    from: "Transfer Ofisi",
+    subject: `${p.name} ${career.clubs[o.fromClubId].name} kulübüne satıldı`,
+    body: `${p.name} ${money(o.fee)} karşılığında ayrıldı. Para transfer bütçene eklendi.`,
     read: false,
     tone: "bad",
   });
@@ -381,15 +395,52 @@ export function startNewSeason(career: Career) {
     t.bench = bench;
   }
 
+  // Youth intake: every club gets a small group of new young players.
+  for (const clubId of Object.keys(career.clubs)) {
+    generateYouth(career, clubId, 2, career.season * 7 + clubId.length);
+  }
+
   career.inbox.unshift({
     id: `season-${career.season}`,
     date: career.date,
-    from: "The Board",
-    subject: `Season ${career.season}/${(career.season + 1) % 100}`,
-    body: `A new season starts today. Objective: ${career.boardTarget}. Check the squad, renew the contracts and use the transfer window before it closes.`,
+    from: "Yönetim",
+    subject: `Sezon ${career.season}/${(career.season + 1) % 100}`,
+    body: `Yeni sezon bugün başlıyor. Hedef: ${career.boardTarget}. Kadroyu gözden geçir, sözleşmeleri yenile ve transfer penceresi kapanmadan hamle yap.`,
     read: false,
     tone: "board",
   });
+}
+
+/** Offer a new contract to one of your players. */
+export function renewContract(career: Career, playerId: string, wage: number, years: number): { ok: boolean; message: string } {
+  const p = career.players[playerId];
+  if (!p || p.clubId !== career.clubId) return { ok: false, message: "Bu oyuncu senin kadronda değil." };
+  const demand = Math.round((p.wage * 1.1) / 1000) * 1000;
+  if (wage < demand * 0.92) {
+    return { ok: false, message: `${p.name} yıllık en az ${money(demand)} istiyor.` };
+  }
+  p.wage = wage;
+  p.contract = career.season + Math.max(1, Math.min(5, years));
+  p.morale = Math.min(100, p.morale + 6);
+  return { ok: true, message: `${p.name} ile ${years} yıllık yeni sözleşme imzalandı.` };
+}
+
+/** Team talk before the match. Changes morale a little. */
+export function teamTalk(career: Career, kind: "motivate" | "calm" | "demand") {
+  const t = career.tactics[career.clubId];
+  if (!t) return;
+  const delta = kind === "motivate" ? 7 : kind === "calm" ? 2 : 4;
+  const risk = kind === "demand" ? 5 : 0;
+  for (const id of t.lineup) {
+    const p = career.players[id];
+    if (!p) continue;
+    p.morale = Math.max(15, Math.min(100, p.morale + delta - (Math.random() < 0.2 ? risk : 0)));
+  }
+}
+
+/** Sale value of a player, used by the AI and the board. */
+export function squadValue(career: Career, clubId: string) {
+  return (career.squads[clubId] ?? []).reduce((s, id) => s + (career.players[id]?.value ?? 0), 0);
 }
 
 export function financesOf(career: Career, clubId: string): Finance {

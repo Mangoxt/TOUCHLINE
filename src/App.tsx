@@ -6,6 +6,7 @@ import Home from "./ui/Home";
 import Inbox from "./ui/Inbox";
 import Squad from "./ui/Squad";
 import Tactics from "./ui/Tactics";
+import Training from "./ui/Training";
 import Transfers from "./ui/Transfers";
 import Fixtures from "./ui/Fixtures";
 import LeagueTable from "./ui/LeagueTable";
@@ -90,6 +91,7 @@ export default function App() {
         {screen === "inbox" && <Inbox />}
         {screen === "squad" && <Squad />}
         {screen === "tactics" && <Tactics />}
+        {screen === "training" && <Training />}
         {screen === "transfers" && <Transfers />}
         {screen === "fixtures" && <Fixtures />}
         {screen === "table" && <LeagueTable />}

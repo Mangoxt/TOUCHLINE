@@ -6,24 +6,24 @@ import { hashSeed, makeRng, weighted, type Rng } from "./rng";
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 const GOAL_PHRASES = [
-  "GOAL! {p} finds the bottom corner!",
-  "GOAL! {p} smashes it in!",
-  "GOAL! {p} heads it home!",
-  "GOAL! {p} finishes a fine move!",
-  "GOAL! {p} slots it past the keeper!",
-  "GOAL! {p} scores from close range!",
+  "GOL! {p} topu ağlara gönderdi!",
+  "GOL! {p} sert bir şutla skoru değiştirdi!",
+  "GOL! {p} kafayla ağları havalandırdı!",
+  "GOL! {p} güzel bir paslaşmanın sonunda bitirdi!",
+  "GOL! {p} kaleciyle karşı karşıya kaldı ve attı!",
+  "GOL! {p} yakın mesafeden boş bırakmadı!",
 ];
 const MISS_PHRASES = [
-  "{p} drags the shot wide.",
-  "{p} shoots over the bar.",
-  "{p} hits the post!",
-  "{p} is denied by a last-ditch block.",
-  "{p} curls it just past the far post.",
+  "{p} şutu dışarı attı.",
+  "{p} üstten auta vurdu.",
+  "{p} direği buldu!",
+  "{p} son anda bloklandı.",
+  "{p} az farkla auta çıkardı.",
 ];
 const SAVE_PHRASES = [
-  "Great save! The keeper turns {p}'s shot wide.",
-  "{p} forces a diving save from the keeper.",
-  "The keeper beats away {p}'s powerful strike.",
+  "Muhteşem kurtarış! Kaleci {p}'nin şutunu çıkardı.",
+  "{p} şutunu çekti, kaleci uçtu.",
+  "Kaleci {p}'nin sert şutunu tokatladı.",
 ];
 
 export interface SimOptions {
@@ -70,7 +70,7 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
   const attWeight = (p: GPlayer) =>
     Math.max(1, (p.a[6] + p.a[1] + p.a[10]) / 3 + (p.line === "ATT" ? 30 : p.line === "MID" ? 12 : 0));
 
-  push({ min: 0, type: "kickoff", side: 0, text: `${career.clubs[fx.home].name} get us under way.` });
+  push({ min: 0, type: "kickoff", side: 0, text: `${career.clubs[fx.home].name} maçı başlattı.` });
 
   const possessionProb = clamp(0.5 + (sH.mid - sA.mid) * 0.012, 0.32, 0.68);
 
@@ -165,14 +165,22 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
       if (!opts.detailed) continue;
       if (p && rng() < 0.22) {
         stats[side].cards++;
-        push({ min, type: "card", side, playerId: p.id, text: `${p.name} is booked for a late challenge.` });
+        const red = rng() < 0.08;
+        push({
+          min,
+          type: "card",
+          side,
+          playerId: p.id,
+          red,
+          text: red ? `${p.name} kırmızı kart gördü!` : `${p.name} sert bir müdahaleden sarı kart gördü.`,
+        });
       }
     }
 
-    if (min === 45) push({ min, type: "half", side: 0, text: `Half time: ${hg}-${ag}.` });
+    if (min === 45) push({ min, type: "half", side: 0, text: `İlk yarı: ${hg}-${ag}.` });
   }
 
-  push({ min: 90, type: "full", side: 0, text: `Full time: ${career.clubs[fx.home].name} ${hg}-${ag} ${career.clubs[fx.away].name}.` });
+  push({ min: 90, type: "full", side: 0, text: `Maç sonu: ${career.clubs[fx.home].name} ${hg}-${ag} ${career.clubs[fx.away].name}.` });
 
   const total = Math.max(1, posHome + posAway);
   stats[0].possession = Math.round((posHome / total) * 100);
@@ -254,6 +262,14 @@ export function commitMatch(career: Career, res: MatchResult) {
     }
   }
 
+  // Red cards mean a one match ban.
+  for (const e of res.events) {
+    if (e.red && e.playerId) {
+      const p = career.players[e.playerId];
+      if (p) p.ban = Math.max(p.ban, 1);
+    }
+  }
+
   // Morale and confidence
   const delta = won ? 6 : drew ? 0 : -7;
   const t = career.tactics[career.clubId];
@@ -280,9 +296,9 @@ export function commitMatch(career: Career, res: MatchResult) {
   career.inbox.unshift({
     id: `r-${fx.id}`,
     date: career.date,
-    from: "Match Report",
+    from: "Maç Raporu",
     subject: `${home} ${res.hg}-${res.ag} ${away}`,
-    body: `${won ? "A win." : drew ? "A draw." : "A defeat."} Possession ${res.stats[0].possession}%-${res.stats[1].possession}%, shots ${res.stats[0].shots}-${res.stats[1].shots}.\n\n${res.events.filter((e) => e.type === "goal").map((e) => `${e.min}' ${e.text}`).join("\n") || "No goals."}`,
+    body: `${won ? "Galibiyet." : drew ? "Beraberlik." : "Yenilgi."} Topla oynama %${res.stats[0].possession}-%${res.stats[1].possession}, şut ${res.stats[0].shots}-${res.stats[1].shots}.\n\n${res.events.filter((e) => e.type === "goal").map((e) => `${e.min}' ${e.text}`).join("\n") || "Gol yok."}`,
     read: false,
     tone: won ? "good" : drew ? "info" : "bad",
   });

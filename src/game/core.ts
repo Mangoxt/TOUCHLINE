@@ -11,12 +11,12 @@ export const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export function fmtDate(iso: string) {
   const d = new Date(iso + "T12:00:00Z");
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 export function fmtShort(iso: string) {
   const d = new Date(iso + "T12:00:00Z");
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 export const money = (n: number) => {
@@ -51,11 +51,11 @@ export function caColor(ca: number) {
 }
 
 export function moraleLabel(m: number) {
-  if (m >= 85) return { label: "Excellent", color: "#4ade80" };
-  if (m >= 70) return { label: "Good", color: "#a3e635" };
-  if (m >= 55) return { label: "Okay", color: "#facc15" };
-  if (m >= 40) return { label: "Poor", color: "#fb923c" };
-  return { label: "Abysmal", color: "#f87171" };
+  if (m >= 85) return { label: "Mükemmel", color: "#4ade80" };
+  if (m >= 70) return { label: "İyi", color: "#a3e635" };
+  if (m >= 55) return { label: "Orta", color: "#facc15" };
+  if (m >= 40) return { label: "Düşük", color: "#fb923c" };
+  return { label: "Çok kötü", color: "#f87171" };
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -150,7 +150,7 @@ export function teamStrength(career: Career, _clubId: string, t: Tactics): Stren
 export function autoLineup(career: Career, clubId: string, formationId: string): { lineup: string[]; bench: string[] } {
   const squad = (career.squads[clubId] ?? [])
     .map((id) => career.players[id])
-    .filter((p): p is GPlayer => !!p && p.injury === 0 && p.clubId === clubId);
+    .filter((p): p is GPlayer => !!p && p.injury === 0 && p.ban === 0 && p.clubId === clubId);
   const f = formationById(formationId);
   const used = new Set<string>();
   const lineup: string[] = [];

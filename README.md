@@ -1,24 +1,28 @@
 # Touchline
 
-A football manager game in the browser. Real leagues, real clubs and real players with their real
-ratings. Play matches on an animated 2D pitch. Buy and sell players.
+Türkçe bir futbol menajerliği oyunu, tarayıcıda. Gerçek ligler, gerçek kulüpler ve gerçek oyuncular.
+Maçları animasyonlu 2D sahada izle. Transfer yap, antrenman kur, sözleşme yenile.
 
-## What is in it
+## Neler var
 
-- 14 real leagues in 8 countries: England (2 tiers), Spain (2), Italy (2), Germany (2), France (2),
-  Netherlands, Portugal, Türkiye, Belgium.
-- 265 real clubs and about 6,900 real players, with the EA FC career database ratings (pace, shooting,
-  passing, dribbling, defending, physicality and 20 more attributes per player).
-- A full season: fixtures, league tables, form, top scorers, promotion and relegation.
-- Squad screen, player profiles, tactics board with 8 formations and player roles.
-- Match engine: chances, shots, expected goals, cards, possession, morale effects.
-- Live 2D match view: 22 players and the ball on a top-down pitch, with 1x / 2x / 4x speed and commentary.
-- Transfer market: search every player, bids, counter offers, incoming bids, budgets, contracts.
-- Training and development: young players improve, older players decline, injuries and morale.
-- Overview dashboard: next fixture, board confidence, form, top performers, inbox.
-- Player pages with a six-axis radar chart and the full real attribute set.
-- Shortlist, quick search (⌘K / Ctrl+K), keyboard shortcuts (Space = continue).
-- Saves in the browser (IndexedDB). No account, no server.
+- 33 gerçek lig: İngiltere (4 kademe), İspanya (2), İtalya (2), Almanya (3), Fransa (2), Hollanda,
+  Portekiz, Türkiye, Belçika, İskoçya, Avusturya, İsviçre, Polonya, Yunanistan, Çekya, Ukrayna,
+  Hırvatistan, Kıbrıs, Macaristan, Bulgaristan, Danimarka, İsveç, Norveç, Finlandiya, İrlanda,
+  Arjantin, Brezilya, ABD, Meksika, Suudi Arabistan, Güney Kore, Çin, Avustralya ve daha fazlası.
+- 596 gerçek kulüp ve 14.866 gerçek oyuncu. Nitelikler EA FC kariyer veritabanından (hız, şut, pas,
+  dribbling, defans, fizik ve oyuncu başına 20'den fazla ayrıntılı değer).
+- Tam sezon: fikstür, puan tablosu, form, gol krallığı, terfi ve küme düşme, yeni sezon.
+- Kadro ekranı, oyuncu profilleri, 8 dizilişli taktik tahtası ve oyuncu rolleri.
+- Maç motoru: pozisyonlar, şutlar, beklenen gol, kartlar, kırmızı kart ve ceza, topla oynama, moral.
+- Canlı 2D maç: 22 oyuncu ve top, forma numaraları, gölge ve top izi, 1x / 2x / 4x hız ve Türkçe anlatım.
+- Transfer pazarı: tüm oyuncuları ara, teklif ver, karşı teklif, gelen teklifler, bütçe, sözleşme.
+- Antrenman: odak (dengeli, hücum, defans, fizik, teknik) ve şiddet (hafif, normal, yoğun).
+  Gençler gelişir, yaşlılar düşer, sakatlık ve moral takip edilir. Her sezon altyapıdan oyuncu çıkar.
+- Maç öncesi takım konuşması, sözleşme yenileme, yönetim güveni ve kovulma riski.
+- Genel bakış panosu: sıradaki maç, yönetim güveni, form, en iyiler, gelen kutusu.
+- Oyuncu sayfaları: altı eksenli radar ve tam gerçek nitelik seti.
+- Kısa liste, hızlı arama (⌘K / Ctrl+K), klavye kısayolları (Space = devam).
+- Kayıt tarayıcıda (IndexedDB). Hesap yok, sunucu yok.
 
 ## Run it
 
@@ -27,7 +31,7 @@ bun install
 bun run dev
 ```
 
-Open the URL that Vite prints (http://localhost:5173).
+Vite'ın yazdığı adresi aç (http://localhost:5173).
 
 ## Rebuild the data
 

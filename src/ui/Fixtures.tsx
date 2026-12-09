@@ -16,7 +16,7 @@ export default function Fixtures() {
 
   return (
     <Panel
-      title={mode === "club" ? "Your fixtures" : `${career.leagues[career.leagueId].name} fixtures`}
+      title={mode === "club" ? "Fikstürün" : `${career.leagues[career.leagueId].name} fikstürü`}
       action={
         <div className="flex gap-1">
           {(["club", "league"] as const).map((m) => (
@@ -27,7 +27,7 @@ export default function Fixtures() {
                 mode === m ? "bg-[#16302a] text-[#6ee7b7]" : "text-[#7f918d] hover:text-white"
               }`}
             >
-              {m}
+              {m === "club" ? "Takım" : "Lig"}
             </button>
           ))}
         </div>
@@ -37,11 +37,11 @@ export default function Fixtures() {
         <table className="grid-table">
           <thead>
             <tr>
-              <th className="w-16">Round</th>
-              <th className="w-32">Date</th>
-              <th>Match</th>
-              <th className="w-20 text-center">Score</th>
-              <th className="w-24">Result</th>
+              <th className="w-16">Hafta</th>
+              <th className="w-32">Tarih</th>
+              <th>Maç</th>
+              <th className="w-20 text-center">Skor</th>
+              <th className="w-24">Sonuç</th>
             </tr>
           </thead>
           <tbody>
@@ -59,7 +59,7 @@ export default function Fixtures() {
                     <div className="flex items-center gap-2 text-[12px]">
                       <Crest club={home} size={18} />
                       <span className={home.id === career.clubId ? "font-semibold text-[#6ee7b7]" : "text-[#dbe6e3]"}>{home.name}</span>
-                      <span className="text-[10px] text-[#5d6d69]">v</span>
+                      <span className="text-[10px] text-[#5d6d69]">-</span>
                       <span className={away.id === career.clubId ? "font-semibold text-[#6ee7b7]" : "text-[#dbe6e3]"}>{away.name}</span>
                       <Crest club={away} size={18} />
                     </div>
@@ -76,10 +76,10 @@ export default function Fixtures() {
                           color: gf > ga ? "#86efac" : gf === ga ? "#fde68a" : "#fca5a5",
                         }}
                       >
-                        {gf > ga ? "Win" : gf === ga ? "Draw" : "Loss"}
+                        {gf > ga ? "Galibiyet" : gf === ga ? "Beraberlik" : "Yenilgi"}
                       </span>
                     ) : (
-                      <span className="text-[10px] text-[#5d6d69]">{f.played ? "Played" : "Scheduled"}</span>
+                      <span className="text-[10px] text-[#5d6d69]">{f.played ? "Oynandı" : "Oynanacak"}</span>
                     )}
                   </td>
                 </tr>

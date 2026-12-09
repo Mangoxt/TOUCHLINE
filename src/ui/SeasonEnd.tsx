@@ -10,40 +10,57 @@ export default function SeasonEnd() {
   const pos = rows.findIndex((r) => r.clubId === career.clubId) + 1;
   const champion = rows[0];
   const verdict =
-    pos === 1 ? "Champions. The board is delighted." : pos <= 4 ? "A strong season in the top places." : pos <= 10 ? "A solid mid-table finish." : pos >= rows.length - 2 ? "The board is worried about the league position." : "A season to forget.";
+    pos === 1 ? "Şampiyon! Yönetim çok memnun." : pos <= 4 ? "Üst sıralarda güçlü bir sezon." : pos <= 10 ? "Sağlam bir orta sıra." : pos >= rows.length - 2 ? "Yönetim lig sırasından endişeli." : "Unutulacak bir sezon.";
+  const sacked = career.boardConfidence < 18;
+
+  if (sacked) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <div className="panel p-7 text-center">
+          <div className="label">Sezon {career.season}/{(career.season + 1) % 100}</div>
+          <h1 className="display mt-2 text-[26px] font-bold text-[#fca5b5]">Yollar ayrıldı</h1>
+          <p className="mx-auto mt-2 max-w-sm text-[12.5px] leading-6 text-[#9fb0ac]">
+            Yönetim güveni {career.boardConfidence}% seviyesine düştü. {career.clubs[career.clubId].name} kulübü
+            sözleşmeni sonlandırdı. Yeni bir kariyer başlatabilirsin.
+          </p>
+          <button className="btn btn-primary mt-4" onClick={() => void reset()}>Yeni kariyer</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="panel p-6 text-center">
-        <div className="label">Season {career.season}/{(career.season + 1) % 100} complete</div>
+        <div className="label">Sezon {career.season}/{(career.season + 1) % 100} tamamlandı</div>
         <h1 className="mt-1 text-3xl font-bold text-white">{career.clubs[career.clubId].name}</h1>
         <p className="num mt-2 text-[13px] text-[#9fb0ac]">
-          Finished {pos > 0 ? ordinal(pos) : "—"} in the {career.leagues[career.leagueId].name}. {verdict}
+          {career.leagues[career.leagueId].name} liginde {pos > 0 ? `${pos}.` : "—"} sırada bitirdin. {verdict}
         </p>
         {champion && (
           <p className="mt-1 text-[12px] text-[#6ee7b7]">
-            Champions: {career.clubs[champion.clubId].name} ({champion.pts} pts)
+            Şampiyon: {career.clubs[champion.clubId].name} ({champion.pts} puan)
           </p>
         )}
         <div className="mt-4 flex justify-center gap-2">
-          <button className="btn btn-primary" onClick={newSeason}>Start next season</button>
-          <button className="btn btn-ghost" onClick={() => void reset()}>New career</button>
+          <button className="btn btn-primary" onClick={newSeason}>Yeni sezona başla</button>
+          <button className="btn btn-ghost" onClick={() => void reset()}>Yeni kariyer</button>
         </div>
       </div>
 
-      <Panel title="Final table">
+      <Panel title="Sezon sonu tablosu">
         <div className="max-h-[420px] overflow-auto">
           <table className="grid-table">
             <thead>
               <tr>
                 <th className="w-8">#</th>
-                <th>Club</th>
-                <th className="w-10 text-center">Pl</th>
-                <th className="w-10 text-center">W</th>
-                <th className="w-10 text-center">D</th>
-                <th className="w-10 text-center">L</th>
-                <th className="w-12 text-center">GD</th>
-                <th className="w-12 text-center">Pts</th>
+                <th>Kulüp</th>
+                <th className="w-10 text-center">O</th>
+                <th className="w-10 text-center">G</th>
+                <th className="w-10 text-center">B</th>
+                <th className="w-10 text-center">M</th>
+                <th className="w-12 text-center">AV</th>
+                <th className="w-12 text-center">P</th>
                 <th className="w-24">Form</th>
               </tr>
             </thead>
@@ -72,10 +89,4 @@ export default function SeasonEnd() {
       </Panel>
     </div>
   );
-}
-
-function ordinal(n: number) {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }

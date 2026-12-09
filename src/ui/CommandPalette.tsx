@@ -5,14 +5,15 @@ import { Icon, type IconName } from "./icons";
 import { caColor } from "../game/core";
 
 const ACTIONS: { id: Screen; label: string; icon: IconName; hint: string }[] = [
-  { id: "home", label: "Overview", icon: "home", hint: "Dashboard" },
-  { id: "inbox", label: "Inbox", icon: "inbox", hint: "Messages" },
-  { id: "squad", label: "Squad", icon: "squad", hint: "Players" },
-  { id: "tactics", label: "Tactics", icon: "tactics", hint: "Formation" },
-  { id: "transfers", label: "Transfers", icon: "transfers", hint: "Market" },
-  { id: "fixtures", label: "Fixtures", icon: "fixtures", hint: "Schedule" },
-  { id: "table", label: "League", icon: "table", hint: "Table" },
-  { id: "club", label: "Club", icon: "club", hint: "Finances" },
+  { id: "home", label: "Genel Bakış", icon: "home", hint: "Panel" },
+  { id: "inbox", label: "Gelen Kutusu", icon: "inbox", hint: "Mesajlar" },
+  { id: "squad", label: "Kadro", icon: "squad", hint: "Oyuncular" },
+  { id: "tactics", label: "Taktik", icon: "tactics", hint: "Diziliş" },
+  { id: "training", label: "Antrenman", icon: "chart", hint: "Gelişim" },
+  { id: "transfers", label: "Transfer", icon: "transfers", hint: "Pazar" },
+  { id: "fixtures", label: "Fikstür", icon: "fixtures", hint: "Program" },
+  { id: "table", label: "Lig", icon: "table", hint: "Puan tablosu" },
+  { id: "club", label: "Kulüp", icon: "club", hint: "Finans" },
 ];
 
 export default function CommandPalette() {
@@ -52,13 +53,13 @@ export default function CommandPalette() {
             kind: "player" as const,
             key: p.id,
             label: p.name,
-            hint: `${p.pos} · ${p.clubId ? career.clubs[p.clubId].name : "Free agent"} · ${p.ca}`,
+            hint: `${p.pos} · ${p.clubId ? career.clubs[p.clubId].name : "Serbest"} · ${p.ca}`,
             icon: "user" as IconName,
             ca: p.ca,
           }))
       : [];
     const quick = !needle
-      ? [{ kind: "continue" as const, key: "continue", label: "Continue to next match", hint: "Space", icon: "skip" as IconName }]
+      ? [{ kind: "continue" as const, key: "continue", label: "Sonraki maça geç", hint: "Boşluk", icon: "skip" as IconName }]
       : [];
     return [...quick, ...actions, ...players];
   }, [q, career]);
@@ -101,13 +102,13 @@ export default function CommandPalette() {
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search players, pages…"
+            placeholder="Oyuncu veya sayfa ara…"
             className="w-full border-0 bg-transparent p-0 text-[13.5px] focus:shadow-none"
           />
           <span className="rounded border border-white/10 px-1.5 py-0.5 text-[9.5px] text-[#6b7683]">ESC</span>
         </div>
         <div className="max-h-[52vh] overflow-y-auto py-1">
-          {results.length === 0 && <div className="px-4 py-6 text-center text-[12px] text-[#6b7683]">No results.</div>}
+          {results.length === 0 && <div className="px-4 py-6 text-center text-[12px] text-[#6b7683]">Sonuç yok.</div>}
           {results.map((r, i) => (
             <button
               key={`${r.kind}-${r.key}`}
@@ -142,8 +143,8 @@ export default function CommandPalette() {
           ))}
         </div>
         <div className="flex items-center gap-3 border-t border-white/[0.07] px-4 py-2 text-[9.5px] text-[#5c6672]">
-          <span>↑↓ move</span>
-          <span>↵ open</span>
+          <span>↑↓ gez</span>
+          <span>↵ aç</span>
           <span className="ml-auto">Touchline</span>
         </div>
       </div>

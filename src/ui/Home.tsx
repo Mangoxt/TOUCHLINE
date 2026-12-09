@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useGame } from "../game/store";
-import { Bar, Crest, FormDots, Panel, Pill, Ring, SectionTitle, TextButton } from "./components";
+import { Bar, Crest, FormDots, Panel, Pill, Ring, TextButton } from "./components";
 import { Icon } from "./icons";
 import { caColor, fmtDate, fmtShort, money, sortTable, squadOf } from "../game/core";
 import { nextUserFixture } from "../game/season";
@@ -8,8 +8,9 @@ import { nextUserFixture } from "../game/season";
 export default function Home() {
   const career = useGame((s) => s.career)!;
   const go = useGame((s) => s.go);
-  const continueGame = useGame((s) => s.continueGame);
+  const talk = useGame((s) => s.talk);
   const viewPlayer = useGame((s) => s.viewPlayer);
+  const [talking, setTalking] = useState(false);
 
   const club = career.clubs[career.clubId];
   const league = career.leagues[career.leagueId];
@@ -19,15 +20,13 @@ export default function Home() {
   const row = table[pos - 1];
   const next = nextUserFixture(career);
 
-  const myMatches = career.fixtures.filter(
-    (f) => f.played && (f.home === career.clubId || f.away === career.clubId),
-  );
+  const myMatches = career.fixtures.filter((f) => f.played && (f.home === career.clubId || f.away === career.clubId));
   const results = myMatches
     .slice(-5)
     .map((f) => {
       const gf = f.home === career.clubId ? f.hg : f.ag;
       const ga = f.home === career.clubId ? f.ag : f.hg;
-      return { f, gf, ga, res: gf > ga ? "W" : gf === ga ? "D" : "L" };
+      return { f, res: gf > ga ? "W" : gf === ga ? "D" : "L" };
     })
     .reverse();
 
@@ -41,10 +40,12 @@ export default function Home() {
   const fin = career.finances[career.clubId];
   const avgCa = squad.length ? Math.round(squad.reduce((s, p) => s + p.ca, 0) / squad.length) : 0;
   const wageBill = squad.reduce((s, p) => s + p.wage, 0);
+  const training = career.training ?? { focus: "balanced", intensity: 1 };
 
   const totalMatches = career.fixtures.filter((f) => f.leagueId === career.leagueId && (f.home === career.clubId || f.away === career.clubId)).length;
   const played = myMatches.filter((f) => f.leagueId === career.leagueId).length;
   const progress = totalMatches ? Math.round((played / totalMatches) * 100) : 0;
+  const daysAway = next ? Math.max(0, Math.round((new Date(next.date).getTime() - new Date(career.date).getTime()) / 86400000)) : 0;
 
   return (
     <div className="space-y-4">
@@ -54,7 +55,7 @@ export default function Home() {
           <div className="pointer-events-none absolute -left-10 bottom-0 h-40 w-40 rounded-full bg-[#5a82ff]/10 blur-3xl" />
           <div className="relative p-5">
             <div className="flex items-center justify-between">
-              <div className="label">{next ? "Next fixture" : "Season complete"}</div>
+              <div className="label">{next ? "Sıradaki maç" : "Sezon bitti"}</div>
               <Pill tone="mint">{league.name}</Pill>
             </div>
 
@@ -65,77 +66,74 @@ export default function Home() {
                     <Crest club={career.clubs[next.home]} size={46} />
                     <div className="min-w-0">
                       <div className="truncate text-[15px] font-semibold text-white">{career.clubs[next.home].name}</div>
-                      <div className="text-[10.5px] text-[#7c8794]">Home</div>
+                      <div className="text-[10.5px] text-[#7c8794]">Ev sahibi</div>
                     </div>
                   </div>
                   <div className="text-center">
                     <div className="num text-[11px] font-semibold text-[#3ddc97]">{fmtShort(next.date)}</div>
                     <div className="display text-[13px] font-bold text-[#4c5661]">VS</div>
-                    <div className="text-[9.5px] uppercase tracking-wide text-[#6b7683]">Round {next.round}</div>
+                    <div className="text-[9.5px] uppercase tracking-wide text-[#6b7683]">{next.round}. hafta</div>
                   </div>
                   <div className="flex flex-1 items-center justify-end gap-3 text-right">
                     <div className="min-w-0">
                       <div className="truncate text-[15px] font-semibold text-white">{career.clubs[next.away].name}</div>
-                      <div className="text-[10.5px] text-[#7c8794]">Away</div>
+                      <div className="text-[10.5px] text-[#7c8794]">Deplasman</div>
                     </div>
                     <Crest club={career.clubs[next.away]} size={46} />
                   </div>
                 </div>
 
                 <div className="mt-5 grid grid-cols-3 gap-2">
-                  <Mini label="Opponent rating" value={`${Math.round((career.clubs[next.home === career.clubId ? next.away : next.home].reputation * 1.05))}`} />
-                  <Mini label="Your form" value={row ? `${row.pts} pts` : "—"} />
-                  <Mini label="Days away" value={`${Math.max(0, Math.round((new Date(next.date).getTime() - new Date(career.date).getTime()) / 86400000))}`} />
+                  <Mini label="Rakip gücü" value={`${career.clubs[next.home === career.clubId ? next.away : next.home].reputation}`} />
+                  <Mini label="Puanın" value={row ? `${row.pts}` : "—"} />
+                  <Mini label="Kalan gün" value={`${daysAway}`} />
                 </div>
 
-                <div className="mt-4 flex items-center gap-2">
-                  <button className="btn btn-primary flex-1" onClick={continueGame}>
-                    <Icon name="play" size={12} /> {next.date === career.date ? "Play match" : "Advance to match"}
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <button className="btn btn-primary flex-1" onClick={() => setTalking(true)}>
+                    <Icon name="play" size={12} /> {daysAway === 0 ? "Maça çık" : "Maça git"}
                   </button>
                   <button className="btn btn-ghost" onClick={() => go("tactics")}>
-                    <Icon name="tactics" size={13} /> Tactics
+                    <Icon name="tactics" size={13} /> Taktik
                   </button>
-                  <button className="btn btn-ghost" onClick={() => go("squad")}>
-                    <Icon name="squad" size={13} /> Squad
+                  <button className="btn btn-ghost" onClick={() => go("training")}>
+                    <Icon name="chart" size={13} /> Antrenman
                   </button>
                 </div>
               </>
             ) : (
               <div className="mt-6 space-y-3">
-                <p className="text-[13px] text-[#93a0ad]">No more fixtures this season.</p>
-                <button className="btn btn-primary" onClick={continueGame}>Finish season</button>
+                <p className="text-[13px] text-[#93a0ad]">Bu sezon başka maç yok.</p>
+                <button className="btn btn-primary" onClick={() => setTalking(true)}>Sezonu bitir</button>
               </div>
             )}
           </div>
         </section>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-          <Panel title="Board" action={<Pill tone={career.boardConfidence > 55 ? "good" : "warn"}>{career.boardConfidence > 55 ? "Happy" : "Watching"}</Pill>}>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+          <Panel title="Yönetim" action={<Pill tone={career.boardConfidence > 55 ? "good" : "warn"}>{career.boardConfidence > 55 ? "Memnun" : "İzliyor"}</Pill>}>
             <div className="flex items-center gap-4 p-4">
-              <Ring value={career.boardConfidence} size={58} label="Conf." />
+              <Ring value={career.boardConfidence} size={58} label="Güven" />
               <div className="min-w-0">
-                <div className="text-[11px] uppercase tracking-wide text-[#6b7683]">Objective</div>
+                <div className="text-[11px] uppercase tracking-wide text-[#6b7683]">Hedef</div>
                 <div className="mt-0.5 text-[13px] font-medium leading-5 text-[#e8edf2]">{career.boardTarget}</div>
                 <div className="mt-1 text-[11px] text-[#7c8794]">
-                  {pos > 0 ? `Currently ${pos}${ordinal(pos)} · ${row?.pts ?? 0} pts` : "Season not started"}
+                  {pos > 0 ? `Şu an ${pos}. sıradasın · ${row?.pts ?? 0} puan` : "Sezon başlamadı"}
                 </div>
               </div>
             </div>
           </Panel>
 
-          <Panel
-            title="Squad health"
-            action={<TextButton onClick={() => go("squad")} icon="arrowRight">Open</TextButton>}
-          >
+          <Panel title="Kadro durumu" action={<TextButton onClick={() => go("squad")} icon="arrowRight">Aç</TextButton>}>
             <div className="space-y-3 p-4">
               <div className="grid grid-cols-3 gap-2">
-                <Mini label="Players" value={`${squad.length}`} />
-                <Mini label="Avg CA" value={`${avgCa}`} color={caColor(avgCa)} />
-                <Mini label="Wages" value={`${(wageBill / 1_000_000).toFixed(0)}M`} />
+                <Mini label="Oyuncu" value={`${squad.length}`} />
+                <Mini label="Ort. güç" value={`${avgCa}`} color={caColor(avgCa)} />
+                <Mini label="Ücret" value={`${(wageBill / 1_000_000).toFixed(0)}M`} />
               </div>
               <div>
                 <div className="mb-1 flex justify-between text-[10.5px] text-[#7c8794]">
-                  <span>Season progress</span>
+                  <span>Sezon ilerlemesi</span>
                   <span className="num">{played}/{totalMatches}</span>
                 </div>
                 <Bar value={progress} />
@@ -145,36 +143,32 @@ export default function Home() {
                   {injuries.map((p) => (
                     <div key={p.id} className="flex items-center justify-between text-[11.5px]">
                       <span className="truncate text-[#dbe3ea]">{p.name}</span>
-                      <span className="rounded bg-[#3a1a20] px-1.5 text-[9.5px] font-semibold text-[#fca5b5]">OUT {p.injury}w</span>
+                      <span className="rounded bg-[#3a1a20] px-1.5 text-[9.5px] font-semibold text-[#fca5b5]">SAKAT {p.injury} hf</span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="text-[11px] text-[#6b7683]">No injuries. Full squad available.</div>
+                <div className="text-[11px] text-[#6b7683]">Sakat yok. Kadro hazır.</div>
               )}
+              <button onClick={() => go("training")} className="flex w-full items-center justify-between rounded-[10px] border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-[11px] text-[#8b96a3] hover:border-white/[0.14]">
+                <span>Antrenman: {training.focus === "balanced" ? "dengeli" : training.focus === "attack" ? "hücum" : training.focus === "defence" ? "defans" : training.focus === "fitness" ? "fizik" : "teknik"} · {["hafif", "normal", "yoğun"][training.intensity]}</span>
+                <Icon name="chevron" size={12} />
+              </button>
             </div>
           </Panel>
         </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1.2fr_1fr_1fr]">
-        <Panel
-          title="League table"
-          action={<TextButton onClick={() => go("table")} icon="arrowRight">Full</TextButton>}
-        >
+        <Panel title="Lig tablosu" action={<TextButton onClick={() => go("table")} icon="arrowRight">Tümü</TextButton>}>
           <div className="pt-1">
             {table.slice(0, 6).map((r, i) => {
               const isMe = r.clubId === career.clubId;
               return (
-                <div
-                  key={r.clubId}
-                  className={`flex items-center gap-2 px-3 py-[7px] text-[12px] ${isMe ? "bg-[#12332a]/60" : ""}`}
-                >
+                <div key={r.clubId} className={`flex items-center gap-2 px-3 py-[7px] text-[12px] ${isMe ? "bg-[#12332a]/60" : ""}`}>
                   <span className="num w-4 text-[10.5px] text-[#6b7683]">{i + 1}</span>
                   <Crest club={career.clubs[r.clubId]} size={18} />
-                  <span className={`flex-1 truncate ${isMe ? "font-semibold text-[#6ee7b7]" : "text-[#dbe3ea]"}`}>
-                    {career.clubs[r.clubId].name}
-                  </span>
+                  <span className={`flex-1 truncate ${isMe ? "font-semibold text-[#6ee7b7]" : "text-[#dbe3ea]"}`}>{career.clubs[r.clubId].name}</span>
                   <FormDots form={r.form} size={14} />
                   <span className="num w-6 text-right text-[11px] text-[#93a0ad]">{r.pl}</span>
                   <span className="num w-7 text-right text-[11.5px] font-semibold text-white">{r.pts}</span>
@@ -192,17 +186,13 @@ export default function Home() {
           </div>
         </Panel>
 
-        <Panel title="Top performers" action={<Pill>Avg rating</Pill>}>
+        <Panel title="En iyiler" action={<Pill>Ort. reyting</Pill>}>
           {leaders.length === 0 ? (
-            <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">Play a match to see ratings.</div>
+            <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">Reyting için maç oyna.</div>
           ) : (
             <div className="divide-y divide-white/[0.04]">
               {leaders.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => viewPlayer(p.id)}
-                  className="row-hover flex w-full items-center gap-2.5 px-3 py-2 text-left"
-                >
+                <button key={p.id} onClick={() => viewPlayer(p.id)} className="row-hover flex w-full items-center gap-2.5 px-3 py-2 text-left">
                   <span className="num w-7 rounded bg-white/[0.05] py-0.5 text-center text-[10.5px] font-bold text-[#3ddc97]">
                     {(p.stats.ratingSum / p.stats.apps / 100).toFixed(1)}
                   </span>
@@ -217,9 +207,9 @@ export default function Home() {
           )}
         </Panel>
 
-        <Panel title="Recent" action={<TextButton onClick={() => go("fixtures")} icon="arrowRight">All</TextButton>}>
+        <Panel title="Son maçlar" action={<TextButton onClick={() => go("fixtures")} icon="arrowRight">Tümü</TextButton>}>
           {results.length === 0 ? (
-            <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">No matches played yet.</div>
+            <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">Henüz maç oynanmadı.</div>
           ) : (
             <div className="divide-y divide-white/[0.04]">
               {results.map(({ f, res }) => (
@@ -231,10 +221,10 @@ export default function Home() {
                       color: res === "W" ? "#6ee7b7" : res === "D" ? "#fcd34d" : "#fca5b5",
                     }}
                   >
-                    {res}
+                    {res === "W" ? "G" : res === "D" ? "B" : "M"}
                   </span>
                   <span className="truncate text-[#dbe3ea]">
-                    {career.clubs[f.home].name} <span className="num text-white">{f.hg}-{f.ag}</span> {career.clubs[f.away].name}
+                    {career.clubs[f.home].name} <span className="num font-semibold text-white">{f.hg}-{f.ag}</span> {career.clubs[f.away].name}
                   </span>
                   <span className="num ml-auto text-[10px] text-[#6b7683]">{fmtShort(f.date)}</span>
                 </div>
@@ -243,7 +233,7 @@ export default function Home() {
           )}
           <div className="border-t border-white/[0.06] px-3 py-2">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#7c8794]">Transfer budget</span>
+              <span className="text-[#7c8794]">Transfer bütçesi</span>
               <span className="num font-semibold text-[#6ee7b7]">{money(fin.transferBudget)}</span>
             </div>
           </div>
@@ -251,9 +241,9 @@ export default function Home() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Panel title="Inbox" action={<TextButton onClick={() => go("inbox")} icon="arrowRight">Open inbox</TextButton>}>
+        <Panel title="Gelen Kutusu" action={<TextButton onClick={() => go("inbox")} icon="arrowRight">Gelen kutusu</TextButton>}>
           {unread.length === 0 ? (
-            <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">No unread messages.</div>
+            <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">Okunmamış mesaj yok.</div>
           ) : (
             <div className="divide-y divide-white/[0.04]">
               {unread.map((m) => (
@@ -269,17 +259,47 @@ export default function Home() {
           )}
         </Panel>
 
-        <Panel title="Club snapshot">
+        <Panel title="Kulüp bilgileri">
           <div className="grid grid-cols-2 gap-2.5 p-4">
-            <Mini label="Stadium" value={club.stadium || club.name} />
-            <Mini label="Reputation" value={`${club.reputation}`} />
-            <Mini label="Board target" value={career.boardTarget} />
-            <Mini label="Wage budget" value={money(fin.wageBudget)} />
-            <Mini label="Squad value" value={money(squad.reduce((s, p) => s + p.value, 0))} />
-            <Mini label="Data" value={`${fmtDate(career.date).split(" ").slice(1).join(" ")}`} />
+            <Mini label="Stadyum" value={club.stadium || club.name} />
+            <Mini label="İtibar" value={`${club.reputation}`} />
+            <Mini label="Yönetim hedefi" value={career.boardTarget} />
+            <Mini label="Ücret bütçesi" value={money(fin.wageBudget)} />
+            <Mini label="Kadro değeri" value={money(squad.reduce((s, p) => s + p.value, 0))} />
+            <Mini label="Tarih" value={fmtDate(career.date)} />
           </div>
         </Panel>
       </div>
+
+      {talking && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => setTalking(false)}>
+          <div className="fade-up panel w-full max-w-md p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="label">Maç öncesi</div>
+            <h3 className="display mt-1 text-[18px] font-semibold text-white">Takım konuşması</h3>
+            <p className="mt-1 text-[12px] text-[#8b96a3]">Oyuncuların moralini etkiler. Doğru ton maçı değiştirir.</p>
+            <div className="mt-4 space-y-2">
+              {[
+                { k: "motivate" as const, t: "Moral ver", d: "Motivasyon +7, herkes için güvenli." },
+                { k: "calm" as const, t: "Sakin olun", d: "Küçük etki, risk yok." },
+                { k: "demand" as const, t: "Kazanmak zorundasınız", d: "Baskı kurar, bazı oyuncular olumsuz etkilenir." },
+              ].map((o) => (
+                <button
+                  key={o.k}
+                  onClick={() => {
+                    setTalking(false);
+                    talk(o.k);
+                  }}
+                  className="w-full rounded-[12px] border border-white/[0.07] bg-white/[0.02] p-3 text-left transition hover:border-[#3ddc97]/50 hover:bg-[#102b23]"
+                >
+                  <div className="text-[12.5px] font-semibold text-[#e8edf2]">{o.t}</div>
+                  <div className="text-[10.5px] text-[#7c8794]">{o.d}</div>
+                </button>
+              ))}
+            </div>
+            <button className="btn btn-quiet mt-2 w-full" onClick={() => setTalking(false)}>Vazgeç</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -294,11 +314,3 @@ function Mini({ label, value, color }: { label: string; value: string; color?: s
     </div>
   );
 }
-
-function ordinal(n: number) {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return s[(v - 20) % 10] || s[v] || s[0];
-}
-
-void SectionTitle;

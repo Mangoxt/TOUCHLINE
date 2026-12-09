@@ -31,20 +31,20 @@ export default function StartScreen({ world }: { world: World }) {
       <div className="relative mx-auto max-w-6xl px-5 py-10 sm:px-8">
         <header className="fade-up flex flex-wrap items-end justify-between gap-6">
           <div>
-            <div className="label mb-2">Football management · 2026/27</div>
+            <div className="label mb-2">Futbol menajerliği · 2026/27</div>
             <h1 className="display text-[44px] font-extrabold leading-none tracking-tight text-white sm:text-[56px]">
               TOUCH<span className="text-[#3ddc97]">LINE</span>
             </h1>
             <p className="mt-3 max-w-lg text-[13.5px] leading-6 text-[#8b96a3]">
-              Real leagues, real clubs and real players with their real strengths. Take a job, build the squad,
-              then watch every match on the pitch.
+              Gerçek ligler, gerçek kulüpler ve gerçek oyuncular. Bir takımın başına geç, kadroyu kur,
+              her maçı sahadan izle.
             </p>
           </div>
           <div className="flex gap-7">
             {[
-              [world.leagues.length, "Leagues"],
-              [world.clubs.length, "Clubs"],
-              [world.players.length.toLocaleString("en-GB"), "Players"],
+              [world.leagues.length, "Lig"],
+              [world.clubs.length, "Kulüp"],
+              [world.players.length.toLocaleString("tr-TR"), "Oyuncu"],
             ].map(([v, l]) => (
               <div key={l as string}>
                 <div className="display num text-[24px] font-bold text-white">{v}</div>
@@ -72,12 +72,13 @@ export default function StartScreen({ world }: { world: World }) {
             </button>
           ))}
         </div>
+        <div className="mt-1 text-[11px] text-[#6b7683]">{league.country} · {league.tier}. kademe · İtibar {league.reputation}</div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_340px]">
           <section>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="display text-[16px] font-semibold text-white">{league.name}</h2>
-              <span className="label">{clubs.length} clubs</span>
+              <span className="label">{clubs.length} kulüp</span>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {clubs.map((c, i) => {
@@ -96,7 +97,7 @@ export default function StartScreen({ world }: { world: World }) {
                     <Crest club={c} size={32} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12.5px] font-medium text-[#e8edf2]">{c.name}</span>
-                      <span className="num block text-[10px] text-[#7c8794]">Rep {c.reputation}</span>
+                      <span className="num block text-[10px] text-[#7c8794]">İtibar {c.reputation}</span>
                     </span>
                     {active && <Icon name="check" size={14} className="text-[#3ddc97]" />}
                   </button>
@@ -106,12 +107,12 @@ export default function StartScreen({ world }: { world: World }) {
           </section>
 
           <aside className="panel h-fit p-4 lg:sticky lg:top-6">
-            <div className="label">Your appointment</div>
+            <div className="label">Görevin</div>
             <div className="mt-2 flex items-center gap-2.5">
               {clubId ? <Crest club={world.clubs.find((c) => c.id === clubId)} size={38} /> : <div className="h-[38px] w-[38px] rounded-lg bg-white/[0.05]" />}
               <div className="min-w-0">
                 <div className="truncate text-[14px] font-semibold text-white">
-                  {clubId ? world.clubs.find((c) => c.id === clubId)?.name : "Pick a club"}
+                  {clubId ? world.clubs.find((c) => c.id === clubId)?.name : "Bir kulüp seç"}
                 </div>
                 <div className="truncate text-[11px] text-[#7c8794]">{league.name} · {league.country}</div>
               </div>
@@ -120,13 +121,13 @@ export default function StartScreen({ world }: { world: World }) {
             {preview && (
               <div className="mt-3 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
-                  <Box label="Squad" value={`${preview.count}`} />
-                  <Box label="Avg rating" value={`${preview.avg}`} />
-                  <Box label="Budget" value={money(preview.budget)} />
-                  <Box label="League" value={`${league.clubIds.length} clubs`} />
+                  <Box label="Kadro" value={`${preview.count}`} />
+                  <Box label="Ort. güç" value={`${preview.avg}`} />
+                  <Box label="Transfer bütçesi" value={money(preview.budget)} />
+                  <Box label="Lig" value={`${league.clubIds.length} kulüp`} />
                 </div>
                 <div className="rounded-[10px] border border-white/[0.06] bg-black/20 p-2.5">
-                  <div className="text-[9.5px] uppercase tracking-wider text-[#6b7683]">Key players</div>
+                  <div className="text-[9.5px] uppercase tracking-wider text-[#6b7683]">Kilit oyuncular</div>
                   <div className="mt-1 space-y-0.5">
                     {preview.best.map((p) => (
                       <div key={p.id} className="flex items-center justify-between text-[11.5px]">
@@ -139,26 +140,26 @@ export default function StartScreen({ world }: { world: World }) {
               </div>
             )}
 
-            <label className="label mt-4 block">Manager name</label>
+            <label className="label mt-4 block">Teknik direktör adı</label>
             <input
               value={manager}
               onChange={(e) => setManager(e.target.value)}
-              placeholder="Your name"
+              placeholder="Adın"
               maxLength={28}
               className="mt-1 w-full"
             />
             <button className="btn btn-primary mt-3 w-full" disabled={!clubId} onClick={() => clubId && startCareer(clubId, manager)}>
-              Take the job <Icon name="arrowRight" size={13} />
+              Görevi kabul et <Icon name="arrowRight" size={13} />
             </button>
             <div className="mt-2 text-center text-[10px] text-[#5c6672]">
-              A career saves in this browser. No account needed.
+              Kariyer bu tarayıcıda kaydedilir. Hesap gerekmez.
             </div>
           </aside>
         </div>
 
         <footer className="mt-8 text-[10.5px] text-[#4c5661]">
-          Player data snapshot {world.generatedAt}, EA FC career database. Fan project. Not connected to Sports
-          Interactive, Sega or EA.
+          Oyuncu verisi {world.generatedAt} tarihli EA FC kariyer veritabanı. Hayran projesi. Sports Interactive,
+          Sega veya EA ile bağlantısı yoktur.
         </footer>
       </div>
     </div>

@@ -100,7 +100,7 @@ export const FORMATIONS: Formation[] = [
 
 export const formationById = (id: string) => FORMATIONS.find((f) => f.id === id) ?? FORMATIONS[0];
 
-export const MENTALITIES = ["Very defensive", "Defensive", "Balanced", "Attacking", "Very attacking"];
+export const MENTALITIES = ["Çok defansif", "Defansif", "Dengeli", "Ofansif", "Çok ofansif"];
 
 /** Attribute indices in the player attribute array (see scripts/build-data.ts). */
 export const A: Record<string, number> = {
@@ -112,10 +112,10 @@ export const A: Record<string, number> = {
 };
 
 export const ATTR_LABELS: [number, string][] = [
-  [A.finishing, "Finishing"], [A.longShots, "Long shots"], [A.shooting, "Shooting"],
-  [A.shortPass, "Passing"], [A.vision, "Vision"], [A.crossing, "Crossing"],
-  [A.control, "Control"], [A.dribbling, "Dribbling"], [A.agility, "Agility"],
-  [A.tackling, "Tackling"], [A.defending, "Defending"], [A.defending, "Marking"],
-  [A.pace, "Pace"], [A.acceleration, "Acceleration"], [A.stamina, "Stamina"],
-  [A.strength, "Strength"], [A.composure, "Composure"], [A.reactions, "Reactions"],
+  [A.finishing, "Bitiricilik"], [A.longShots, "Uzaktan şut"], [A.shooting, "Şut"],
+  [A.shortPass, "Pas"], [A.vision, "Vizyon"], [A.crossing, "Orta"],
+  [A.control, "Kontrol"], [A.dribbling, "Dribbling"], [A.agility, "Çeviklik"],
+  [A.tackling, "Müdahale"], [A.defending, "Defans"], [A.defending, "Markaj"],
+  [A.pace, "Hız"], [A.acceleration, "İvme"], [A.stamina, "Kondisyon"],
+  [A.strength, "Güç"], [A.composure, "Soğukkanlılık"], [A.reactions, "Refleks"],
 ];

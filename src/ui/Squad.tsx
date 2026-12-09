@@ -69,26 +69,26 @@ export default function Squad() {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="panel px-4 py-3">
-          <div className="label">Squad size</div>
+          <div className="label">Kadro</div>
           <div className="num text-lg font-semibold text-white">{squad.length}</div>
         </div>
         <div className="panel px-4 py-3">
-          <div className="label">Average rating</div>
+          <div className="label">Ortalama güç</div>
           <div className="num text-lg font-semibold" style={{ color: caColor(avgCa) }}>{avgCa}</div>
         </div>
         <div className="panel px-4 py-3">
-          <div className="label">Average age</div>
+          <div className="label">Ortalama yaş</div>
           <div className="num text-lg font-semibold text-white">{avgAge}</div>
         </div>
         <div className="panel px-4 py-3">
-          <div className="label">Wage bill / year</div>
+          <div className="label">Yıllık ücret</div>
           <div className="num text-lg font-semibold text-white">{money(totalWage)}</div>
-          <div className="text-[10px] text-[#7f918d]">Squad value {money(totalValue)}</div>
+          <div className="text-[10px] text-[#7f918d]">Kadro değeri {money(totalValue)}</div>
         </div>
       </div>
 
       <Panel
-        title="First team"
+        title="A takım"
         action={
           <div className="flex gap-1">
             {(["all", "best", "young"] as const).map((v) => (
@@ -99,7 +99,7 @@ export default function Squad() {
                   view === v ? "bg-[#16302a] text-[#6ee7b7]" : "text-[#7f918d] hover:text-white"
                 }`}
               >
-                {v === "best" ? "Best XI" : v}
+                {v === "best" ? "İlk 11" : v === "all" ? "Tümü" : "Gençler"}
               </button>
             ))}
           </div>
@@ -109,19 +109,19 @@ export default function Squad() {
           <table className="grid-table">
             <thead>
               <tr>
-                {head("pos", "Pos", "w-12")}
-                {head("name", "Player")}
-                {head("age", "Age", "w-12 text-right")}
-                {head("ca", "CA", "w-14")}
-                {head("pa", "PA", "hidden w-12 md:table-cell")}
-                {head("fitness", "Fit", "w-16")}
-                <th className="hidden w-20 lg:table-cell">Morale</th>
+                {head("pos", "Poz", "w-12")}
+                {head("name", "Oyuncu")}
+                {head("age", "Yaş", "w-12 text-right")}
+                {head("ca", "GÜÇ", "w-14")}
+                {head("pa", "POT", "hidden w-12 md:table-cell")}
+                {head("fitness", "Kond", "w-16")}
+                <th className="hidden w-20 lg:table-cell">Moral</th>
                 <th className="w-20">Form</th>
-                {head("apps", "Apps", "hidden w-12 text-right lg:table-cell")}
-                {head("goals", "Gls", "hidden w-12 text-right lg:table-cell")}
-                {head("value", "Value", "hidden w-24 text-right xl:table-cell")}
-                {head("wage", "Wage", "hidden w-24 text-right xl:table-cell")}
-                {head("contract", "Exp", "hidden w-12 text-right md:table-cell")}
+                {head("apps", "Maç", "hidden w-12 text-right lg:table-cell")}
+                {head("goals", "Gol", "hidden w-12 text-right lg:table-cell")}
+                {head("value", "Değer", "hidden w-24 text-right xl:table-cell")}
+                {head("wage", "Ücret", "hidden w-24 text-right xl:table-cell")}
+                {head("contract", "Bit", "hidden w-12 text-right md:table-cell")}
               </tr>
             </thead>
             <tbody>
@@ -133,7 +133,8 @@ export default function Squad() {
                     <td>
                       <div className="flex items-center gap-2">
                         <span className="whitespace-nowrap font-medium text-[#eaf2ef]">{p.name}</span>
-                        {p.injury > 0 && <span className="rounded bg-[#3d1a1a] px-1 text-[9px] text-[#fca5a5]">INJ {p.injury}w</span>}
+                        {p.injury > 0 && <span className="rounded bg-[#3d1a1a] px-1 text-[9px] text-[#fca5a5]">SAKAT {p.injury}h</span>}
+                        {p.ban > 0 && <span className="rounded bg-[#382f16] px-1 text-[9px] text-[#fcd34d]">CEZA</span>}
                         {p.alt.length > 0 && <span className="text-[9px] text-[#5d6d69]">{p.alt.join("/")}</span>}
                       </div>
                     </td>

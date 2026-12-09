@@ -1,13 +1,13 @@
 import type { GPlayer } from "../types";
 
-const AXES = ["Pace", "Shooting", "Passing", "Dribbling", "Defending", "Physical"];
+const AXES = ["Hız", "Şut", "Pas", "Dribbling", "Defans", "Fizik"];
 
 export default function Radar({ player, size = 210 }: { player: GPlayer; size?: number }) {
   const values =
     player.line === "GK"
       ? [player.a[15], player.a[16], player.a[19], player.a[17], player.a[18], player.a[5]]
       : [player.a[0], player.a[1], player.a[2], player.a[3], player.a[4], player.a[5]];
-  const labels = player.line === "GK" ? ["Reflex", "Handling", "Kicking", "Positioning", "Diving", "Physical"] : AXES;
+  const labels = player.line === "GK" ? ["Refleks", "Top tutma", "Ayak", "Pozisyon", "Uçuş", "Fizik"] : AXES;
 
   const cx = size / 2;
   const cy = size / 2;

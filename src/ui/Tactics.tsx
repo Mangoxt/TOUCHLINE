@@ -48,8 +48,8 @@ export default function Tactics() {
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
       <Panel
-        title="Team shape"
-        action={<span className="text-[10px] text-[#6b7683]">Drag players onto the pitch, or click a shirt</span>}
+        title="Diziliş"
+        action={<span className="text-[10px] text-[#6b7683]">Oyuncuyu sahaya sürükle veya formaya tıkla</span>}
       >
         <div className="p-4">
           <div
@@ -110,10 +110,10 @@ export default function Tactics() {
 
           <div className="mt-4 grid grid-cols-4 gap-2">
             {[
-              ["Attack", strength.att],
-              ["Midfield", strength.mid],
-              ["Defence", strength.def],
-              ["Goalkeeper", strength.gk],
+              ["Hücum", strength.att],
+              ["Orta saha", strength.mid],
+              ["Defans", strength.def],
+              ["Kaleci", strength.gk],
             ].map(([label, v]) => (
               <div key={label as string} className="rounded-[11px] border border-white/[0.06] bg-white/[0.02] px-2 py-2 text-center">
                 <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">{label}</div>
@@ -126,10 +126,10 @@ export default function Tactics() {
       </Panel>
 
       <div className="space-y-4">
-        <Panel title="Instructions">
+        <Panel title="Taktik ayarları">
           <div className="space-y-3 p-4">
             <div>
-              <div className="label mb-1.5">Formation</div>
+              <div className="label mb-1.5">Diziliş</div>
               <div className="flex flex-wrap gap-1.5">
                 {FORMATIONS.map((fm) => (
                   <button
@@ -152,7 +152,7 @@ export default function Tactics() {
 
             <div>
               <div className="label mb-1 flex justify-between">
-                <span>Mentality</span>
+                <span>Zihniyet</span>
                 <span className="text-[#6ee7b7]">{MENTALITIES[t.mentality]}</span>
               </div>
               <input
@@ -168,7 +168,15 @@ export default function Tactics() {
             {(["pressing", "tempo", "width", "line"] as const).map((key) => (
               <div key={key}>
                 <div className="label mb-1 flex justify-between">
-                  <span>{key === "line" ? "Defensive line" : key}</span>
+                  <span>
+                    {key === "line"
+                      ? "Defans hattı"
+                      : key === "pressing"
+                        ? "Pres"
+                        : key === "tempo"
+                          ? "Tempo"
+                          : "Genişlik"}
+                  </span>
                   <span className="num text-[#93a0ad]">{t[key]}</span>
                 </div>
                 <input
@@ -190,12 +198,12 @@ export default function Tactics() {
                 setTactics({ ...t, lineup, bench });
               }}
             >
-              <Icon name="check" size={13} /> Auto pick best eleven
+              <Icon name="check" size={13} /> En iyi 11'i otomatik seç
             </button>
           </div>
         </Panel>
 
-        <Panel title="Bench" action={<span className="text-[10px] text-[#6b7683]">8 slots</span>}>
+        <Panel title="Yedekler" action={<span className="text-[10px] text-[#6b7683]">8 kişilik</span>}>
           <div className="divide-y divide-white/[0.04]">
             {Array.from({ length: 8 }).map((_, idx) => {
               const p = benchList[idx];
@@ -208,7 +216,7 @@ export default function Tactics() {
                   className="row-hover flex cursor-pointer items-center gap-2 px-3 py-1.5"
                 >
                   <span className="num w-3 text-[10px] text-[#5c6672]">{idx + 1}</span>
-                  <span className="flex-1 truncate text-[11.5px] text-[#dbe3ea]">{p?.name ?? <span className="text-[#5c6672]">Empty</span>}</span>
+                  <span className="flex-1 truncate text-[11.5px] text-[#dbe3ea]">{p?.name ?? <span className="text-[#5c6672]">Boş</span>}</span>
                   {p && <span className="num text-[10.5px]" style={{ color: caColor(p.ca) }}>{p.ca}</span>}
                 </div>
               );
@@ -216,7 +224,7 @@ export default function Tactics() {
           </div>
         </Panel>
 
-        <Panel title="Squad" action={<span className="text-[10px] text-[#6b7683]">Drag to pitch</span>}>
+        <Panel title="Kadro" action={<span className="text-[10px] text-[#6b7683]">Sahaya sürükle</span>}>
           <div className="max-h-[280px] overflow-y-auto divide-y divide-white/[0.04]">
             {[...unused, ...benchList].map((p) => (
               <div
@@ -236,7 +244,7 @@ export default function Tactics() {
                 <span className="num text-[11px] font-semibold" style={{ color: caColor(p.ca) }}>{p.ca}</span>
               </div>
             ))}
-            {unused.length === 0 && <div className="px-3 py-4 text-center text-[11px] text-[#6b7683]">Everybody is in the squad list.</div>}
+            {unused.length === 0 && <div className="px-3 py-4 text-center text-[11px] text-[#6b7683]">Herkes kadro listesinde.</div>}
           </div>
         </Panel>
       </div>
@@ -246,9 +254,9 @@ export default function Tactics() {
           <div className="fade-up h-full w-[380px] border-l border-white/[0.08] bg-[#0a0d10] p-4" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <div className="label">{picking.bench ? "Bench" : "Pitch"}</div>
+                <div className="label">{picking.bench ? "Yedek" : "Saha"}</div>
                 <div className="display text-[14px] font-semibold text-white">
-                  {picking.bench ? `Substitute ${picking.index + 1}` : `${f.slots[picking.index]?.role} · ${f.slots[picking.index]?.line}`}
+                  {picking.bench ? `${picking.index + 1}. yedek` : `${f.slots[picking.index]?.role} · ${f.slots[picking.index]?.line}`}
                 </div>
               </div>
               <button className="btn btn-quiet" onClick={() => setPicking(null)}>

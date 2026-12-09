@@ -23,15 +23,15 @@ export default function LeagueTable() {
             <thead>
               <tr>
                 <th className="w-8">#</th>
-                <th>Club</th>
-                <th className="w-10 text-center">Pl</th>
-                <th className="w-10 text-center">W</th>
-                <th className="w-10 text-center">D</th>
-                <th className="w-10 text-center">L</th>
-                <th className="w-12 text-center">GF</th>
-                <th className="w-12 text-center">GA</th>
-                <th className="w-12 text-center">GD</th>
-                <th className="w-12 text-center">Pts</th>
+                <th>Kulüp</th>
+                <th className="w-10 text-center">O</th>
+                <th className="w-10 text-center">G</th>
+                <th className="w-10 text-center">B</th>
+                <th className="w-10 text-center">M</th>
+                <th className="w-12 text-center">A</th>
+                <th className="w-12 text-center">Y</th>
+                <th className="w-12 text-center">AV</th>
+                <th className="w-12 text-center">P</th>
                 <th className="w-28">Form</th>
               </tr>
             </thead>
@@ -72,14 +72,14 @@ export default function LeagueTable() {
           </table>
         </div>
         <div className="flex gap-4 px-4 py-2 text-[10px] text-[#7f918d]">
-          <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#34d399]" />Continental places</span>
-          <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#ef4444]" />Relegation</span>
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#34d399]" />Avrupa kupaları</span>
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#ef4444]" />Küme düşme</span>
         </div>
       </Panel>
 
-      <Panel title="Top scorers">
+      <Panel title="Gol krallığı">
         <div className="divide-y divide-[#16201e]">
-          {scorers.length === 0 && <div className="p-4 text-[12px] text-[#7f918d]">No goals scored yet.</div>}
+          {scorers.length === 0 && <div className="p-4 text-[12px] text-[#7f918d]">Henüz gol yok.</div>}
           {scorers.map((p, i) => (
             <div key={p.id} className="flex items-center gap-2 px-4 py-2">
               <span className="num w-4 text-[11px] text-[#5d6d69]">{i + 1}</span>
