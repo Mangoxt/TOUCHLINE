@@ -21,6 +21,9 @@ Maçları animasyonlu 2D sahada izle. Transfer yap, antrenman kur, sözleşme ye
 - Antrenman: odak (dengeli, hücum, defans, fizik, teknik) ve şiddet (hafif, normal, yoğun).
   Gençler gelişir, yaşlılar düşer, sakatlık ve moral takip edilir. Her sezon altyapıdan oyuncu çıkar.
 - Maç öncesi takım konuşması, sözleşme yenileme, yönetim güveni ve kovulma riski.
+- Moral ve basın ekranı: her oyuncuyla tek tek konuş (öv, cesaretlendir, sorumluluk ver, uyar),
+  takım konuşması yap, maç sonrası basın toplantısında 3 soruya cevap ver. Cevaplar moral,
+  taraftar ve yönetim güvenini değiştirir; basın kaydı gelen kutusuna düşer.
 - Genel bakış panosu: sıradaki maç, yönetim güveni, form, en iyiler, gelen kutusu.
 - Oyuncu sayfaları: altı eksenli radar ve tam gerçek nitelik seti.
 - Kısa liste, hızlı arama (⌘K / Ctrl+K), klavye kısayolları (Space = devam).

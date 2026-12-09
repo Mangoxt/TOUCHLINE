@@ -10,6 +10,7 @@ const ACTIONS: { id: Screen; label: string; icon: IconName; hint: string }[] = [
   { id: "squad", label: "Kadro", icon: "squad", hint: "Oyuncular" },
   { id: "tactics", label: "Taktik", icon: "tactics", hint: "Diziliş" },
   { id: "training", label: "Antrenman", icon: "chart", hint: "Gelişim" },
+  { id: "morale", label: "Moral & Basın", icon: "user", hint: "Konuşmalar" },
   { id: "transfers", label: "Transfer", icon: "transfers", hint: "Pazar" },
   { id: "fixtures", label: "Fikstür", icon: "fixtures", hint: "Program" },
   { id: "table", label: "Lig", icon: "table", hint: "Puan tablosu" },

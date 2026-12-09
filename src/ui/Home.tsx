@@ -41,6 +41,7 @@ export default function Home() {
   const avgCa = squad.length ? Math.round(squad.reduce((s, p) => s + p.ca, 0) / squad.length) : 0;
   const wageBill = squad.reduce((s, p) => s + p.wage, 0);
   const training = career.training ?? { focus: "balanced", intensity: 1 };
+  const pressWaiting = (career.press?.pending ?? []).length;
 
   const totalMatches = career.fixtures.filter((f) => f.leagueId === career.leagueId && (f.home === career.clubId || f.away === career.clubId)).length;
   const played = myMatches.filter((f) => f.leagueId === career.leagueId).length;
@@ -167,6 +168,24 @@ export default function Home() {
           </Panel>
         </div>
       </div>
+
+      {pressWaiting > 0 && (
+        <button
+          onClick={() => go("morale")}
+          className="panel lift flex w-full items-center gap-3 px-4 py-3 text-left"
+        >
+          <span className="grid h-9 w-9 place-items-center rounded-[11px] bg-[#3ddc97]/15 text-[#6ee7b7]">
+            <Icon name="inbox" size={16} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[12.5px] font-semibold text-white">Basın toplantısı hazır</span>
+            <span className="block text-[10.5px] text-[#8b96a3]">
+              {pressWaiting} soru bekliyor. Cevapların moral, taraftar ve yönetim güvenini etkiler.
+            </span>
+          </span>
+          <span className="btn btn-ghost !px-3 !py-1.5 text-[11px]">Cevapla</span>
+        </button>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1.2fr_1fr_1fr]">
         <Panel title="Lig tablosu" action={<TextButton onClick={() => go("table")} icon="arrowRight">Tümü</TextButton>}>

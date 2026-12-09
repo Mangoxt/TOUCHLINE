@@ -2,6 +2,7 @@ import type { Career, Finance, Fixture, GPlayer } from "../types";
 import { applyResult, autoLineup, marketValue, money, wageFor } from "./core";
 import { buildFixtures, SEASON_START } from "./calendar";
 import { generateYouth } from "./newCareer";
+import { buildPress } from "./morale";
 import { commitMatch, simulateDay } from "./match";
 import { hashSeed, makeRng, rint } from "./rng";
 
@@ -312,6 +313,16 @@ export function resolveIncoming(career: Career, offerId: string, accept: boolean
 /** Full time: commit the match and advance the clock to the next day. */
 export function finishMatch(career: Career, result: Parameters<typeof commitMatch>[1]) {
   commitMatch(career, result);
+
+  // Fan mood and the press conference that follows every match.
+  const home = result.home === career.clubId;
+  const gf = home ? result.hg : result.ag;
+  const ga = home ? result.ag : result.hg;
+  const fanDelta = gf > ga ? 3 : gf === ga ? 0 : -4;
+  career.fans = clamp((career.fans ?? 55) + fanDelta, 0, 100);
+  career.press = career.press ?? { pending: [], history: [] };
+  career.press.pending = buildPress(career);
+
   career.date = addDaysLocal(career.date, 1);
   simulateDay(career, career.date, career.clubId);
   weeklyTasks(career, career.date);

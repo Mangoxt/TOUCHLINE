@@ -12,6 +12,7 @@ import {
   teamTalk,
 } from "./season";
 import type { TrainingFocus } from "../types";
+import { answerPress, talkToPlayer, type TalkKind } from "./morale";
 import { simulateMatch } from "./match";
 import { clearCareer, loadCareer, saveCareer } from "./storage";
 import { autoLineup } from "./core";
@@ -22,6 +23,7 @@ export type Screen =
   | "squad"
   | "tactics"
   | "training"
+  | "morale"
   | "transfers"
   | "fixtures"
   | "table"
@@ -47,6 +49,9 @@ interface GameState {
   setTraining: (focus: TrainingFocus, intensity: 0 | 1 | 2) => void;
   renew: (playerId: string, wage: number, years: number) => void;
   talk: (kind: "motivate" | "calm" | "demand") => void;
+  talkTo: (playerId: string, kind: TalkKind) => void;
+  pressAnswer: (questionIndex: number, answerIndex: number) => void;
+  teamMoraleTalk: (kind: "motivate" | "calm" | "demand") => void;
   init: () => Promise<void>;
   startCareer: (clubId: string, manager: string) => void;
   go: (s: Screen) => void;
@@ -154,6 +159,33 @@ const createGameStore = () =>
     set({ career: next });
     persist(next);
     get().continueGame();
+  },
+
+  talkTo: (playerId, kind) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    const res = talkToPlayer(next, playerId, kind);
+    set({ career: next, toast: res.message });
+    persist(next);
+  },
+
+  pressAnswer: (questionIndex, answerIndex) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    const quote = answerPress(next, questionIndex, answerIndex);
+    set({ career: next, toast: quote ? `Basına: "${quote}"` : null });
+    persist(next);
+  },
+
+  teamMoraleTalk: (kind) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    teamTalk(next, kind);
+    set({ career: next, toast: kind === "motivate" ? "Takım konuşması: moral yükseldi." : kind === "demand" ? "Takım konuşması: baskı kuruldu." : "Takım konuşması: sakin bir ton." });
+    persist(next);
   },
 
   toggleShortlist: (id) => {

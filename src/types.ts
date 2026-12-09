@@ -152,6 +152,34 @@ export interface Finance {
   wageBudget: number;
 }
 
+export interface TalkLog {
+  date: string;
+  playerId: string;
+  kind: string;
+  message: string;
+  delta: number;
+}
+
+export interface PressAnswer {
+  label: string;
+  text: string;
+  morale: number;
+  board: number;
+  fans: number;
+}
+
+export interface PressQuestion {
+  id: string;
+  topic: string;
+  question: string;
+  answers: PressAnswer[];
+}
+
+export interface PressState {
+  pending: PressQuestion[];
+  history: { date: string; question: string; answer: string }[];
+}
+
 export interface Career {
   version: number;
   manager: string;
@@ -169,6 +197,9 @@ export interface Career {
   offers: Offer[];
   shortlist: string[];
   training: { focus: TrainingFocus; intensity: 0 | 1 | 2 };
+  fans?: number;
+  press?: PressState;
+  talks?: TalkLog[];
   finances: Record<string, Finance>;
   tactics: Record<string, Tactics>;
   windowOpen: boolean;
