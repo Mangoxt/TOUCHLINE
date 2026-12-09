@@ -50,10 +50,13 @@ export default function Home() {
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr]">
-        <section className="panel relative overflow-hidden">
-          <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[#3ddc97]/10 blur-3xl" />
-          <div className="pointer-events-none absolute -left-10 bottom-0 h-40 w-40 rounded-full bg-[#5a82ff]/10 blur-3xl" />
-          <div className="relative p-5">
+        <section className="panel relative overflow-hidden !rounded-[24px]">
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-32 opacity-50"
+            style={{ background: `radial-gradient(600px 140px at 18% 0%, ${club.colors[0]}55, transparent 72%)` }}
+          />
+          <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[#3ddc97]/10 blur-3xl" />
+          <div className="relative p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <div className="label">{next ? "Sıradaki maç" : "Sezon bitti"}</div>
               <Pill tone="mint">{league.name}</Pill>
@@ -61,22 +64,22 @@ export default function Home() {
 
             {next ? (
               <>
-                <div className="mt-4 flex items-center gap-4">
+                <div className="mt-5 flex items-center gap-4 rounded-[16px] border border-white/[0.06] bg-black/20 p-3.5">
                   <div className="flex flex-1 items-center gap-3">
                     <Crest club={career.clubs[next.home]} size={46} />
                     <div className="min-w-0">
-                      <div className="truncate text-[15px] font-semibold text-white">{career.clubs[next.home].name}</div>
+                      <div className="truncate text-[15px] font-semibold tracking-tight text-white">{career.clubs[next.home].name}</div>
                       <div className="text-[10.5px] text-[#7c8794]">Ev sahibi</div>
                     </div>
                   </div>
-                  <div className="text-center">
-                    <div className="num text-[11px] font-semibold text-[#3ddc97]">{fmtShort(next.date)}</div>
-                    <div className="display text-[13px] font-bold text-[#4c5661]">VS</div>
-                    <div className="text-[9.5px] uppercase tracking-wide text-[#6b7683]">{next.round}. hafta</div>
+                  <div className="shrink-0 text-center">
+                    <div className="num text-[11px] font-semibold text-[#6ee7b7]">{fmtShort(next.date)}</div>
+                    <div className="display my-0.5 text-[13px] font-bold text-[#3d4650]">VS</div>
+                    <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#6b7683]">{next.round}. hafta</div>
                   </div>
                   <div className="flex flex-1 items-center justify-end gap-3 text-right">
                     <div className="min-w-0">
-                      <div className="truncate text-[15px] font-semibold text-white">{career.clubs[next.away].name}</div>
+                      <div className="truncate text-[15px] font-semibold tracking-tight text-white">{career.clubs[next.away].name}</div>
                       <div className="text-[10.5px] text-[#7c8794]">Deplasman</div>
                     </div>
                     <Crest club={career.clubs[next.away]} size={46} />
@@ -89,9 +92,15 @@ export default function Home() {
                   <Mini label="Kalan gün" value={`${daysAway}`} />
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <button className="btn btn-primary flex-1" onClick={() => setTalking(true)}>
-                    <Icon name="play" size={12} /> {daysAway === 0 ? "Maça çık" : "Maça git"}
+                <div className="mt-5 flex flex-wrap items-center gap-2">
+                  <button
+                    className="group relative flex-1 overflow-hidden rounded-[13px] bg-gradient-to-b from-[#4be7a6] to-[#27c386] px-4 py-2.5 text-[12.5px] font-semibold text-[#04140d] shadow-[0_1px_0_rgba(255,255,255,0.4)_inset,0_12px_30px_-14px_rgba(52,211,153,0.9)] transition-transform duration-200 hover:-translate-y-[1px] active:scale-[0.985]"
+                    onClick={() => setTalking(true)}
+                  >
+                    <span className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100 sheen" />
+                    <span className="relative flex items-center justify-center gap-2">
+                      <Icon name="play" size={12} /> {daysAway === 0 ? "Maça çık" : "Maça git"}
+                    </span>
                   </button>
                   <button className="btn btn-ghost" onClick={() => go("tactics")}>
                     <Icon name="tactics" size={13} /> Taktik

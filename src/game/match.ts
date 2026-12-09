@@ -7,11 +7,15 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 const GOAL_PHRASES = [
   "GOL! {p} topu ağlara gönderdi!",
-  "GOL! {p} sert bir şutla skoru değiştirdi!",
+  "GOL! {p} sert bir şutla köşeyi buldu!",
   "GOL! {p} kafayla ağları havalandırdı!",
   "GOL! {p} güzel bir paslaşmanın sonunda bitirdi!",
   "GOL! {p} kaleciyle karşı karşıya kaldı ve attı!",
   "GOL! {p} yakın mesafeden boş bırakmadı!",
+  "GOL! {p} ceza sahası dışından patlattı!",
+  "GOL! {p} savunmanın arasından sıyrıldı ve tamamladı!",
+  "GOL! {p} penaltı noktası gibi bir vuruş yaptı!",
+  "GOL! {p} son saniyede topu çizgiden içeri soktu!",
 ];
 const MISS_PHRASES = [
   "{p} şutu dışarı attı.",
@@ -19,11 +23,34 @@ const MISS_PHRASES = [
   "{p} direği buldu!",
   "{p} son anda bloklandı.",
   "{p} az farkla auta çıkardı.",
+  "{p} boş pozisyonda topu kötü kullandı.",
+  "{p} şutunda top savunmaya çarptı.",
+  "{p} kaleciyi geçti, top yandan auta gitti!",
+  "{p} ofsayt bayrağına takıldı.",
 ];
 const SAVE_PHRASES = [
   "Muhteşem kurtarış! Kaleci {p}'nin şutunu çıkardı.",
   "{p} şutunu çekti, kaleci uçtu.",
   "Kaleci {p}'nin sert şutunu tokatladı.",
+  "Kaleci refleksle {p}'nin vuruşunu engelledi!",
+  "{p} köşeyi zorladı, kaleci son anda çeldi.",
+  "Kaleci {p}'nin kafa vuruşunu çizgiden çıkardı!",
+  "{p} bir kez daha denedi, kaleci güvenli.",
+  "Savunma son anda {p}'nin önüne girdi.",
+];
+const AMBIENT_PHRASES = [
+  "{team} topu kontrol ediyor, oyun orta sahada sıkıştı.",
+  "{p} kanattan hızla ilerliyor.",
+  "{p} baskı yapıyor, rakip zorlanıyor.",
+  "{team} uzun top deniyor.",
+  "{p} pas hatası yaptı, top rakipte.",
+  "{p} ara pası denedi, savunma kesti.",
+  "{p} tempoyu düşürüyor, takımı nefes alıyor.",
+  "{team} kanatları kullanmaya başladı.",
+  "{p} korneri kullanacak.",
+  "{p} topu kazanmak için mücadele ediyor.",
+  "{team} savunmayı öne çıkardı.",
+  "{p} orta açtı, kaleci topu aldı.",
 ];
 
 export interface SimOptions {
@@ -173,6 +200,25 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
           playerId: p.id,
           red,
           text: red ? `${p.name} kırmızı kart gördü!` : `${p.name} sert bir müdahaleden sarı kart gördü.`,
+        });
+      }
+    }
+
+    // Ambient commentary keeps the feed alive between the big chances.
+    if (rng() < 0.4) {
+      const side = rng() < possessionProb ? 0 : 1;
+      const list = side === 0 ? shootersH : shootersA;
+      const p = list[Math.floor(rng() * list.length)];
+      if (p) {
+        const teamName = career.clubs[side === 0 ? fx.home : fx.away].name;
+        push({
+          min,
+          type: "info",
+          side,
+          playerId: p.id,
+          text: AMBIENT_PHRASES[Math.floor(rng() * AMBIENT_PHRASES.length)]
+            .replace("{p}", p.name)
+            .replace("{team}", teamName),
         });
       }
     }

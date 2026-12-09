@@ -7,7 +7,7 @@ export function Crest({ club, size = 26 }: { club?: GClub; size?: number }) {
   if (!club) return <span className="inline-block rounded-md bg-white/5" style={{ width: size, height: size }} />;
   return (
     <span
-      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[8px] font-bold"
+      className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[9px] font-bold"
       style={{
         width: size,
         height: size,
@@ -69,8 +69,8 @@ export function Panel({
   return (
     <section className={`panel ${className}`}>
       {(title || action) && (
-        <header className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-2.5">
-          <div className="text-[12px] font-semibold tracking-wide text-[#dbe3ea]">{title}</div>
+        <header className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3">
+          <div className="text-[12px] font-semibold tracking-tight text-[#e9eef4]">{title}</div>
           {action}
         </header>
       )}

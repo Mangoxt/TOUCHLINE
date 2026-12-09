@@ -49,9 +49,9 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 flex-col border-r border-white/[0.06] bg-[#080a0c]/85 backdrop-blur-xl md:flex">
-        <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
-          <div className="grid h-8 w-8 place-items-center rounded-[10px] bg-gradient-to-br from-[#4be7a6] to-[#19a973] text-[13px] font-black text-[#04140d] shadow-[0_8px_20px_-8px_rgba(61,220,151,0.9)]">
+      <aside className="sticky top-0 hidden h-screen w-[238px] shrink-0 flex-col border-r border-white/[0.055] bg-[linear-gradient(180deg,rgba(12,15,19,0.92),rgba(7,9,12,0.96))] backdrop-blur-2xl md:flex">
+        <div className="flex items-center gap-2.5 px-5 pb-4 pt-5">
+          <div className="grid h-8 w-8 place-items-center rounded-[10px] bg-gradient-to-br from-[#4be7a6] to-[#17a973] text-[13px] font-black text-[#04140d] shadow-[0_8px_20px_-8px_rgba(61,220,151,0.9)]">
             T
           </div>
           <div className="display text-[14px] font-extrabold tracking-tight text-white">
@@ -59,7 +59,11 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        <div className="mx-3 mb-3 rounded-[14px] border border-white/[0.06] bg-white/[0.025] p-3">
+        <div className="lift relative mx-3 mb-4 overflow-hidden rounded-[16px] border border-white/[0.07] bg-white/[0.028] p-3">
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-16 opacity-25"
+            style={{ background: `radial-gradient(120px 60px at 30% 0%, ${club.colors[0]}, transparent 70%)` }}
+          />
           <div className="flex items-center gap-2.5">
             <Crest club={club} size={34} />
             <div className="min-w-0 flex-1">
@@ -70,12 +74,12 @@ export default function Shell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="mt-2.5 grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-black/25 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">Bütçe</div>
+            <div className="rounded-[10px] border border-white/[0.05] bg-black/30 px-2 py-1.5">
+              <div className="text-[9px] uppercase tracking-[0.1em] text-[#6b7683]">Bütçe</div>
               <div className="num text-[11.5px] font-semibold text-[#dbe3ea]">{money(fin?.transferBudget ?? 0)}</div>
             </div>
-            <div className="rounded-lg bg-black/25 px-2 py-1.5">
-              <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">Kasa</div>
+            <div className="rounded-[10px] border border-white/[0.05] bg-black/30 px-2 py-1.5">
+              <div className="text-[9px] uppercase tracking-[0.1em] text-[#6b7683]">Kasa</div>
               <div className="num text-[11.5px] font-semibold text-[#dbe3ea]">{money(fin?.balance ?? 0)}</div>
             </div>
           </div>
@@ -88,8 +92,10 @@ export default function Shell({ children }: { children: ReactNode }) {
               <button
                 key={n.id}
                 onClick={() => go(n.id)}
-                className={`group relative mb-0.5 flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] transition ${
-                  active ? "bg-white/[0.07] font-semibold text-white" : "text-[#93a0ad] hover:bg-white/[0.04] hover:text-[#dbe3ea]"
+                className={`group relative mb-1 flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-[8px] text-left text-[12.5px] transition-all duration-200 ${
+                  active
+                    ? "bg-white/[0.075] font-semibold text-white shadow-[0_1px_0_rgba(255,255,255,0.05)_inset,0_10px_24px_-18px_rgba(0,0,0,1)]"
+                    : "text-[#93a0ad] hover:bg-white/[0.04] hover:text-[#dbe3ea]"
                 }`}
               >
                 {active && <span className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-r bg-[#3ddc97]" />}
@@ -126,6 +132,7 @@ export default function Shell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="glass sticky top-0 z-30 flex flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.12] to-transparent" />
           <div className="hidden items-center gap-2 md:flex">
             <span className="display text-[14px] font-semibold text-white">{TITLES[screen] ?? ""}</span>
             <span className="text-[#3a434d]">/</span>
@@ -172,7 +179,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="fade-up mx-auto w-full max-w-[1500px] flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>
+        <main className="fade-up mx-auto w-full max-w-[1500px] flex-1 px-4 py-4 sm:px-6 sm:py-6">{children}</main>
       </div>
     </div>
   );

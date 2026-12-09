@@ -133,8 +133,8 @@ export default function Squad() {
                     <td>
                       <div className="flex items-center gap-2">
                         <span className="whitespace-nowrap font-medium text-[#eaf2ef]">{p.name}</span>
-                        {p.injury > 0 && <span className="rounded bg-[#3d1a1a] px-1 text-[9px] text-[#fca5a5]">SAKAT {p.injury}h</span>}
-                        {p.ban > 0 && <span className="rounded bg-[#382f16] px-1 text-[9px] text-[#fcd34d]">CEZA</span>}
+                        {p.injury > 0 && <span className="whitespace-nowrap rounded bg-[#3d1a1a] px-1 text-[9px] text-[#fca5a5]">SAKAT {p.injury}h</span>}
+                        {p.ban > 0 && <span className="whitespace-nowrap rounded bg-[#382f16] px-1 text-[9px] text-[#fcd34d]">CEZA</span>}
                         {p.alt.length > 0 && <span className="text-[9px] text-[#5d6d69]">{p.alt.join("/")}</span>}
                       </div>
                     </td>
