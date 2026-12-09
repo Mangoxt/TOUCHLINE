@@ -211,12 +211,16 @@ export default function MatchScreen() {
           </div>
 
           {flash && (
-            <div className="pointer-events-none absolute inset-2 grid place-items-center overflow-hidden rounded-[18px] bg-black/45 sm:inset-3">
-              <div className="goal-flash px-6 text-center">
-                <div className="display text-[44px] font-extrabold tracking-tight text-[#8ff3c6] drop-shadow-[0_0_40px_rgba(61,220,151,0.65)]">
+            <div className="pointer-events-none absolute inset-2 grid place-items-center overflow-hidden rounded-[18px] sm:inset-3">
+              <div className="goal-flash absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(12,40,30,0.82),rgba(4,10,8,0.55))]" />
+              <div className="goal-flash relative px-6 text-center">
+                <div className="goal-word display text-[46px] font-extrabold tracking-tight text-[#b9ffe0] drop-shadow-[0_0_46px_rgba(61,220,151,0.8)] sm:text-[58px]">
                   GOL!
                 </div>
-                <div className="mx-auto mt-1 max-w-[420px] text-[12.5px] leading-5 text-white/90">{flash}</div>
+                <div className="goal-score display num mt-0.5 text-[22px] font-bold tracking-tight text-white sm:text-[26px]">
+                  {score[0]} <span className="text-[#4f6b60]">–</span> {score[1]}
+                </div>
+                <div className="mx-auto mt-2 max-w-[420px] text-[12.5px] leading-5 text-white/90">{flash}</div>
               </div>
             </div>
           )}

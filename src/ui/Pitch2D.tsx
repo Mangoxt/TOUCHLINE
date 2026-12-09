@@ -92,6 +92,13 @@ export default function Pitch2D(props: PitchProps) {
     let ripple = 0;
     let rippleSide: 0 | 1 = 0;
     let shake = 0;
+    /** Net moment and white flash, both fall back to 0 after a goal. */
+    let netPulse = 0;
+    let flash = 0;
+    /** Celebrating scorer and the length of his run. */
+    let scorerIdx: number | null = null;
+    let celeb = 0;
+    let confetti: { x: number; y: number; vx: number; vy: number; rot: number; vr: number; life: number; color: string; w: number; h: number }[] = [];
 
     const ball: Vec = { x: 50, y: 50 };
     const history: Vec[] = [];
@@ -359,6 +366,15 @@ export default function Pitch2D(props: PitchProps) {
           ty = activeSeg.y;
         }
 
+        // The scorer runs to the corner with his team behind him.
+        if (celeb > 0.15 && scorerIdx === idx) {
+          tx = pl.home ? 86 : 14;
+          ty = pl.home ? 13 : 87;
+        } else if (celeb > 0.15 && scorerIdx !== null && players[scorerIdx] && pl.home === players[scorerIdx].home && pl.line !== "GK") {
+          tx += (players[scorerIdx].x - tx) * 0.35;
+          ty += (players[scorerIdx].y - ty) * 0.35;
+        }
+
         tx = clamp(tx, 3, 97);
         ty = clamp(ty, 4, 96);
 
@@ -464,6 +480,29 @@ export default function Pitch2D(props: PitchProps) {
                 ripple = 1;
                 rippleSide = curAction?.side ?? 0;
                 shake = 1;
+                netPulse = 1;
+                flash = 1;
+                celeb = 1;
+                scorerIdx = nearest(curAction?.side ?? 0, ball.x, ball.y);
+                // Confetti bursts from the goal mouth.
+                const gx = (curAction?.side ?? 0) === 0 ? 99 : 1;
+                const teamColor = readable(
+                  (curAction?.side ?? 0) === 0 ? stateRef.current.homeColor : stateRef.current.awayColor,
+                );
+                for (let k = 0; k < 46; k++) {
+                  confetti.push({
+                    x: gx + rand(-3, 3),
+                    y: rand(38, 62),
+                    vx: ((curAction?.side ?? 0) === 0 ? -1 : 1) * rand(8, 40),
+                    vy: rand(-26, 26),
+                    rot: rand(0, Math.PI * 2),
+                    vr: rand(-8, 8),
+                    life: rand(0.9, 1.9),
+                    color: k % 3 === 0 ? "#f8fafc" : k % 3 === 1 ? teamColor : "#8ff3c6",
+                    w: rand(0.5, 1.3),
+                    h: rand(0.35, 0.9),
+                  });
+                }
                 ball.x = 50;
                 ball.y = 50;
                 owner = nearest(curAction && curAction.side === 0 ? 1 : 0, 50, 50);
@@ -519,6 +558,24 @@ export default function Pitch2D(props: PitchProps) {
       if (history.length > 14) history.shift();
       if (ripple > 0) ripple = Math.max(0, ripple - dt * 0.6);
       if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
+      if (netPulse > 0) netPulse = Math.max(0, netPulse - dt * 0.7);
+      if (flash > 0) flash = Math.max(0, flash - dt * 1.1);
+      if (celeb > 0) {
+        celeb = Math.max(0, celeb - dt * 0.34);
+        if (celeb === 0) scorerIdx = null;
+      }
+      if (confetti.length > 0) {
+        for (const c of confetti) {
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.vx *= 1 - dt * 1.1;
+          c.vy += 18 * dt;
+          c.vy *= 1 - dt * 0.9;
+          c.rot += c.vr * dt;
+          c.life -= dt;
+        }
+        confetti = confetti.filter((c) => c.life > 0);
+      }
     };
 
     const draw = (t: number) => {
@@ -645,12 +702,34 @@ export default function Pitch2D(props: PitchProps) {
         ctx.arc(X(gx), Y(50), 1.3, 0, Math.PI * 2);
         ctx.fill();
       }
+      const goalTop = Y(43.5);
+      const goalH = fh * 0.13;
       for (const side of [0, 1]) {
-        const gx = side === 0 ? ox - 7 : ox + fw;
-        ctx.fillStyle = "rgba(226,248,238,0.12)";
-        ctx.fillRect(gx, Y(43.5), 7, fh * 0.13);
-        ctx.strokeStyle = "rgba(226,248,238,0.42)";
-        ctx.strokeRect(gx, Y(43.5), 7, fh * 0.13);
+        const gx = side === 0 ? ox - 8 : ox + fw;
+        const bulge = netPulse > 0 && rippleSide === side ? Math.sin(netPulse * Math.PI) * 5 : 0;
+        ctx.fillStyle = "rgba(8,20,16,0.55)";
+        ctx.fillRect(side === 0 ? gx - bulge : gx, goalTop, 8 + bulge, goalH);
+        // Net mesh, pushed outward when the ball hits it.
+        ctx.strokeStyle = "rgba(226,248,238,0.3)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 6; i++) {
+          const t = i / 6;
+          const x = (side === 0 ? gx - bulge : gx) + (8 + bulge) * t;
+          ctx.beginPath();
+          ctx.moveTo(x, goalTop);
+          ctx.lineTo(x, goalTop + goalH);
+          ctx.stroke();
+        }
+        for (let j = 1; j < 5; j++) {
+          const y = goalTop + (goalH * j) / 5;
+          ctx.beginPath();
+          ctx.moveTo(side === 0 ? gx - bulge : gx, y);
+          ctx.lineTo((side === 0 ? gx - bulge : gx) + 8 + bulge, y);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = netPulse > 0 && rippleSide === side ? "rgba(255,255,255,0.85)" : "rgba(226,248,238,0.5)";
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(side === 0 ? gx - bulge : gx, goalTop, 8 + bulge, goalH);
       }
 
       const r = Math.max(6, Math.min(10.4, fw / 68));
@@ -762,6 +841,48 @@ export default function Pitch2D(props: PitchProps) {
           ctx.lineWidth = 3 - k;
           ctx.stroke();
         }
+      }
+
+      // The scorer glows while he celebrates.
+      if (celeb > 0 && scorerIdx !== null && players[scorerIdx]) {
+        const s = players[scorerIdx];
+        const sx = X(s.x);
+        const sy = Y(s.y);
+        const aura = ctx.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 3.4);
+        aura.addColorStop(0, `rgba(143,243,198,${0.34 * celeb})`);
+        aura.addColorStop(1, "rgba(143,243,198,0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r * 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(sx, sy, r * (1.4 + (1 - celeb) * 2.2), 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255,255,255,${0.5 * celeb})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Confetti from the goal mouth.
+      for (const c of confetti) {
+        const cx = X(c.x);
+        const cy = Y(c.y);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(c.rot);
+        ctx.globalAlpha = Math.min(1, c.life);
+        ctx.fillStyle = c.color;
+        ctx.fillRect((-c.w * r) / 2, (-c.h * r) / 2, c.w * r, c.h * r);
+        ctx.restore();
+      }
+
+      // Whole-pitch flash on the goal.
+      if (flash > 0) {
+        const g = ctx.createRadialGradient(X(50), Y(50), 4, X(50), Y(50), Math.max(fw, fh) * 0.7);
+        g.addColorStop(0, `rgba(190,255,230,${0.3 * flash})`);
+        g.addColorStop(0.55, `rgba(120,240,200,${0.13 * flash})`);
+        g.addColorStop(1, "rgba(120,240,200,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(ox, oy, fw, fh);
       }
 
       if (p.highlight) {

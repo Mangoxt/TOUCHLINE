@@ -4,3 +4,4 @@ data-raw
 shots
 .DS_Store
 *.local
+deploy/assets
