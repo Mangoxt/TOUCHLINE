@@ -66,11 +66,17 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
   const sH = teamStrength(career, fx.home, homeT);
   const sA = teamStrength(career, fx.away, awayT);
 
-  const homeBoost = 1.06;
-  const attH = sH.att * homeBoost;
-  const attA = sA.att;
-  const defH = sH.def * homeBoost;
-  const defA = sA.def;
+  // The gap between two teams is compressed, so a weaker side still competes.
+  // The match is also a little harder for the player: every team gets a small
+  // boost except the club the manager runs.
+  const isUser = (id: string) => id === career.clubId;
+  const compress = (v: number, floor: number) => floor + (v - floor) * 0.72;
+  const edge = (id: string) => (isUser(id) ? 1 : 1.02);
+  const homeBoost = 1.05;
+  const attH = compress(sH.att, 40) * homeBoost * edge(fx.home);
+  const attA = compress(sA.att, 40) * edge(fx.away);
+  const defH = compress(sH.def, 40) * homeBoost * edge(fx.home);
+  const defA = compress(sA.def, 40) * edge(fx.away);
 
   const events: MatchEvent[] = [];
   const stats: [TeamMatchStats, TeamMatchStats] = [
@@ -107,13 +113,13 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     else posAway++;
 
     // Slight fatigue: strength falls after 60 minutes.
-    const fatigue = min > 60 ? 1 - (min - 60) * 0.0025 : 1;
+    const fatigue = min > 60 ? 1 - (min - 60) * 0.0018 : 1;
 
-    if (rng() < 0.135 * clamp((attH / (attH + defA)) * 2, 0.55, 1.55) * fatigue) {
+    if (rng() < 0.19 * clamp((attH / (attH + defA)) * 2, 0.7, 1.42) * fatigue) {
       // Home attack
       stats[0].shots++;
       const shooter = weighted(rng, shootersH, shootersH.map(attWeight));
-      const xg = clamp(0.075 + (attH - defA) * 0.006 + (rng() - 0.5) * 0.07, 0.02, 0.62);
+      const xg = clamp(0.118 + (attH - defA) * 0.0032 + (rng() - 0.5) * 0.085, 0.03, 0.55);
       stats[0].xg += xg;
       stats[0].chances++;
       if (rng() < xg) {
@@ -147,10 +153,10 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
       }
     }
 
-    if (rng() < 0.125 * clamp((attA / (attA + defH)) * 2, 0.55, 1.55) * fatigue) {
+    if (rng() < 0.172 * clamp((attA / (attA + defH)) * 2, 0.7, 1.42) * fatigue) {
       stats[1].shots++;
       const shooter = weighted(rng, shootersA, shootersA.map(attWeight));
-      const xg = clamp(0.07 + (attA - defH) * 0.006 + (rng() - 0.5) * 0.07, 0.02, 0.6);
+      const xg = clamp(0.108 + (attA - defH) * 0.0032 + (rng() - 0.5) * 0.085, 0.03, 0.53);
       stats[1].xg += xg;
       stats[1].chances++;
       if (rng() < xg) {

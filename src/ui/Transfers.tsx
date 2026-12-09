@@ -46,17 +46,11 @@ export default function Transfers() {
   const counters = career.offers.filter((o) => !o.incoming && o.status === "counter");
 
   return (
-    <div className="space-y-4">
+    <div className="stagger space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex gap-1 rounded-xl border border-[#1e2a28] bg-[#0e1514] p-1">
+        <div className="seg">
           {(["market", "shortlist", "offers"] as const).map((x) => (
-            <button
-              key={x}
-              onClick={() => setTab(x)}
-              className={`rounded-lg px-3 py-1.5 text-[12px] capitalize transition ${
-                tab === x ? "bg-white/[0.07] font-semibold text-white" : "text-[#8a9a96] hover:text-white"
-              }`}
-            >
+            <button key={x} onClick={() => setTab(x)} data-active={tab === x} className="seg-item">
               {x === "market"
                 ? "Pazar"
                 : x === "shortlist"
@@ -138,7 +132,7 @@ export default function Transfers() {
 
           <Panel title="Transfer pazarı">
             <div className="max-h-[calc(100vh-360px)] overflow-auto">
-              <table className="grid-table">
+              <table className="grid-table min-w-[880px]">
                 <thead>
                   <tr>
                     <th className="w-10">Poz</th>
@@ -159,7 +153,7 @@ export default function Transfers() {
                     return (
                       <tr key={p.id} className="row-hover cursor-pointer" onClick={() => viewPlayer(p.id)}>
                         <td className="num text-[11px] font-semibold text-[#8a9a96]">{p.pos}</td>
-                        <td className="font-medium text-[#eaf2ef]">
+                        <td className="whitespace-nowrap font-medium text-[#eaf2ef]">
                           {p.name}
                           {p.listed && <span className="ml-2 rounded bg-[#332a14] px-1 text-[9px] text-[#fcd34d]">SATILIK</span>}
                         </td>

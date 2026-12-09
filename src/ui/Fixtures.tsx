@@ -18,15 +18,9 @@ export default function Fixtures() {
     <Panel
       title={mode === "club" ? "Fikstürün" : `${career.leagues[career.leagueId].name} fikstürü`}
       action={
-        <div className="flex gap-1">
+        <div className="seg">
           {(["club", "league"] as const).map((m) => (
-            <button
-              key={m}
-              onClick={() => setMode(m)}
-              className={`rounded-md px-2 py-1 text-[11px] capitalize ${
-                mode === m ? "bg-[#16302a] text-[#6ee7b7]" : "text-[#7f918d] hover:text-white"
-              }`}
-            >
+            <button key={m} onClick={() => setMode(m)} data-active={mode === m} className="seg-item">
               {m === "club" ? "Takım" : "Lig"}
             </button>
           ))}
@@ -54,9 +48,9 @@ export default function Fixtures() {
               return (
                 <tr key={f.id} className={`row-hover ${isMine && mode === "league" ? "bg-[#101d19]" : ""}`}>
                   <td className="num text-[11px] text-[#7f918d]">{f.round}</td>
-                  <td className="num text-[11px] text-[#a2b1ad]">{fmtDate(f.date)}</td>
+                  <td className="num whitespace-nowrap text-[11px] text-[#a2b1ad]">{fmtDate(f.date)}</td>
                   <td>
-                    <div className="flex items-center gap-2 text-[12px]">
+                    <div className="flex items-center gap-2 whitespace-nowrap text-[12px]">
                       <Crest club={home} size={18} />
                       <span className={home.id === career.clubId ? "font-semibold text-[#6ee7b7]" : "text-[#dbe6e3]"}>{home.name}</span>
                       <span className="text-[10px] text-[#5d6d69]">-</span>

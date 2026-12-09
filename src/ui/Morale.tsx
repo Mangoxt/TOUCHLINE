@@ -41,7 +41,7 @@ export default function Morale() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="stagger space-y-4">
       <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
         <section className="panel relative overflow-hidden !rounded-[24px] p-5">
           <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-[#3ddc97]/10 blur-3xl" />
@@ -116,16 +116,16 @@ export default function Morale() {
 
       {tab === "squad" ? (
         <Panel title="Oyuncu konuşmaları" action={<span className="text-[10px] text-[#6b7683]">Moral sırası: en düşük önce</span>}>
-          <div className="max-h-[calc(100vh-460px)] overflow-auto">
+          <div className="max-h-[calc(100vh-430px)] overflow-auto">
             <table className="grid-table">
               <thead>
                 <tr>
                   <th className="w-12">Poz</th>
                   <th>Oyuncu</th>
-                  <th className="w-14">Güç</th>
-                  <th className="w-40">Moral</th>
-                  <th className="w-20 text-right">Form</th>
-                  <th className="w-28"></th>
+                  <th className="w-12">Güç</th>
+                  <th className="w-[150px]">Moral</th>
+                  <th className="w-14 text-right">Form</th>
+                  <th className="w-20"></th>
                 </tr>
               </thead>
               <tbody>
@@ -145,16 +145,16 @@ export default function Morale() {
                       <td className="num text-[11.5px]" style={{ color: caColor(p.ca) }}>{p.ca}</td>
                       <td>
                         <div className="flex items-center gap-2">
-                          <span className="w-20">
+                          <span className="w-16">
                             <Bar value={p.morale} height={5} color={mor.color} />
                           </span>
-                          <span className="w-10 text-[10.5px]" style={{ color: mor.color }}>{mor.label}</span>
+                          <span className="w-8 text-[10.5px]" style={{ color: mor.color }}>{mor.label}</span>
                           <span className="num text-[10.5px] text-[#7c8794]">{Math.round(p.morale)}</span>
                         </div>
                       </td>
                       <td className="num text-right text-[11px] text-[#93a0ad]">{Math.round(p.form)}</td>
                       <td className="text-right">
-                        <button className="btn btn-ghost !px-2 !py-1 text-[11px]" onClick={() => setSelected(p.id)}>
+                        <button className="btn btn-ghost !px-2.5 !py-1 text-[11px]" onClick={() => setSelected(p.id)}>
                           Konuş
                         </button>
                       </td>

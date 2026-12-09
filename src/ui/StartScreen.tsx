@@ -35,7 +35,7 @@ export default function StartScreen({ world }: { world: World }) {
             <h1 className="display text-[44px] font-extrabold leading-none tracking-tight text-white sm:text-[56px]">
               TOUCH<span className="text-[#3ddc97]">LINE</span>
             </h1>
-            <p className="mt-3 max-w-lg text-[13.5px] leading-6 text-[#8b96a3]">
+            <p className="mt-3 max-w-lg text-[13.5px] leading-6 text-[#98a3b1]">
               Gerçek ligler, gerçek kulüpler ve gerçek oyuncular. Bir takımın başına geç, kadroyu kur,
               her maçı sahadan izle.
             </p>
@@ -46,8 +46,8 @@ export default function StartScreen({ world }: { world: World }) {
               [world.clubs.length, "Kulüp"],
               [world.players.length.toLocaleString("tr-TR"), "Oyuncu"],
             ].map(([v, l]) => (
-              <div key={l as string}>
-                <div className="display num text-[24px] font-bold text-white">{v}</div>
+              <div key={l as string} className="tile px-3.5 py-2">
+                <div className="display num text-[22px] font-bold text-white">{v}</div>
                 <div className="label">{l}</div>
               </div>
             ))}
@@ -64,8 +64,8 @@ export default function StartScreen({ world }: { world: World }) {
               }}
               className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] transition ${
                 l.id === leagueId
-                  ? "border-[#3ddc97]/60 bg-[#12332a] font-semibold text-[#6ee7b7]"
-                  : "border-white/[0.08] bg-white/[0.02] text-[#93a0ad] hover:border-white/20 hover:text-white"
+                  ? "border-[#34d399]/60 bg-[#12332a] font-semibold text-[#6ee7b7] shadow-[0_0_0_1px_rgba(52,211,153,0.2)_inset]"
+                  : "border-white/[0.09] bg-white/[0.03] text-[#98a3b1] hover:border-white/25 hover:text-white"
               }`}
             >
               {l.name}
@@ -88,16 +88,13 @@ export default function StartScreen({ world }: { world: World }) {
                     key={c.id}
                     onClick={() => setClubId(c.id)}
                     style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
-                    className={`fade-up group flex items-center gap-2.5 rounded-[13px] border p-2.5 text-left transition ${
-                      active
-                        ? "border-[#3ddc97]/70 bg-[#0f2a22] shadow-[0_10px_30px_-16px_rgba(61,220,151,0.8)]"
-                        : "border-white/[0.06] bg-white/[0.02] hover:border-white/[0.14] hover:bg-white/[0.045]"
-                    }`}
+                    data-on={active}
+                    className="fade-up tile group flex items-center gap-2.5 p-2.5 text-left"
                   >
-                    <Crest club={c} size={32} />
+                    <Crest club={c} size={34} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12.5px] font-medium text-[#e8edf2]">{c.name}</span>
-                      <span className="num block text-[10px] text-[#7c8794]">İtibar {c.reputation}</span>
+                      <span className="block truncate text-[12.5px] font-medium text-[#f2f5f8]">{c.name}</span>
+                      <span className="num block text-[10px] text-[#7b8794]">İtibar {c.reputation}</span>
                     </span>
                     {active && <Icon name="check" size={14} className="text-[#3ddc97]" />}
                   </button>
@@ -114,7 +111,7 @@ export default function StartScreen({ world }: { world: World }) {
                 <div className="truncate text-[14px] font-semibold text-white">
                   {clubId ? world.clubs.find((c) => c.id === clubId)?.name : "Bir kulüp seç"}
                 </div>
-                <div className="truncate text-[11px] text-[#7c8794]">{league.name} · {league.country}</div>
+                <div className="truncate text-[11px] text-[#7b8794]">{league.name} · {league.country}</div>
               </div>
             </div>
 
@@ -126,7 +123,7 @@ export default function StartScreen({ world }: { world: World }) {
                   <Box label="Transfer bütçesi" value={money(preview.budget)} />
                   <Box label="Lig" value={`${league.clubIds.length} kulüp`} />
                 </div>
-                <div className="rounded-[10px] border border-white/[0.06] bg-black/20 p-2.5">
+                <div className="rounded-[12px] border border-white/[0.06] bg-black/25 p-2.5">
                   <div className="text-[9.5px] uppercase tracking-wider text-[#6b7683]">Kilit oyuncular</div>
                   <div className="mt-1 space-y-0.5">
                     {preview.best.map((p) => (
@@ -168,9 +165,9 @@ export default function StartScreen({ world }: { world: World }) {
 
 function Box({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[10px] border border-white/[0.06] bg-black/20 px-2.5 py-1.5">
-      <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">{label}</div>
-      <div className="num truncate text-[12px] font-semibold text-[#e8edf2]">{value}</div>
+    <div className="rounded-[11px] border border-white/[0.07] bg-black/25 px-2.5 py-1.5">
+      <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-[#6b7686]">{label}</div>
+      <div className="num truncate text-[12.5px] font-semibold text-[#f2f5f8]">{value}</div>
     </div>
   );
 }

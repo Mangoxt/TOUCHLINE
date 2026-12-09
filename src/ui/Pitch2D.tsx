@@ -50,6 +50,10 @@ interface Seg {
   sx: number;
   sy: number;
   shot?: boolean;
+  /** Pass target: the ball follows this player until it arrives. */
+  to?: number;
+  /** This player dribbles the ball to x,y. */
+  carry?: number;
 }
 
 const PITCH_W = 105;
@@ -80,6 +84,8 @@ export default function Pitch2D(props: PitchProps) {
     let segIndex = 0;
     let segElapsed = 0;
     let segKind = "idle";
+    /** Player who has the ball. The ball sits at his feet. */
+    let owner: number | null = null;
     let curAction: PitchAction | null = null;
     let idleNext = 0;
     let idleTeam: 0 | 1 = 0;
@@ -101,18 +107,30 @@ export default function Pitch2D(props: PitchProps) {
     const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
     const ease = (t: number) => t * t * (3 - 2 * t);
 
-    const shirt = (s: Slot, i: number) => {
-      if (s.line === "GK") return "1";
-      if (s.role === "CB") return ["4", "5", "6"][i % 3];
-      if (s.role === "LB" || s.role === "LWB") return "3";
-      if (s.role === "RB" || s.role === "RWB") return "2";
-      if (s.line === "MID") return ["6", "8", "10", "7", "11"][i % 5];
-      return ["9", "10", "7", "11"][i % 4];
+    /** Each team gets the numbers 1 to 11 with no duplicates. */
+    const shirtNumbers = (slots: Slot[]) => {
+      const used = new Set<string>();
+      const next = (pref: string[]) => pref.find((n) => !used.has(n));
+      return slots.map((s, i) => {
+        let n: string | undefined;
+        if (s.line === "GK") n = next(["1"]);
+        else if (s.role === "CB") n = next(["4", "5", "6"]);
+        else if (s.role === "LB" || s.role === "LWB") n = next(["3"]);
+        else if (s.role === "RB" || s.role === "RWB") n = next(["2"]);
+        else if (s.line === "MID") n = next(["8", "6", "10", "7", "11"]);
+        else n = next(["9", "10", "11", "7"]);
+        if (!n) n = next(["12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"]);
+        if (!n) n = String(i + 1);
+        used.add(n);
+        return n;
+      });
     };
 
     const build = (p: PitchProps) => {
       const hc = readable(p.homeColor);
       const ac = readable(p.awayColor);
+      const hn = shirtNumbers(p.homeSlots);
+      const an = shirtNumbers(p.awaySlots);
       players = [
         ...p.homeSlots.map((s, i) => {
           const px = 4 + (s.x / 100) * 92;
@@ -121,7 +139,7 @@ export default function Pitch2D(props: PitchProps) {
             home: true,
             role: s.role,
             line: s.line,
-            num: shirt(s, i),
+            num: hn[i],
             color: hc,
             accent: readable(p.homeAccent ?? p.homeColor),
             baseX: px,
@@ -141,7 +159,7 @@ export default function Pitch2D(props: PitchProps) {
             home: false,
             role: s.role,
             line: s.line,
-            num: shirt(s, i),
+            num: an[i],
             color: ac,
             accent: readable(p.awayAccent ?? p.awayColor),
             baseX: px,
@@ -164,6 +182,7 @@ export default function Pitch2D(props: PitchProps) {
       }));
       ball.x = 50;
       ball.y = 50;
+      owner = null;
       history.length = 0;
     };
 
@@ -193,52 +212,82 @@ export default function Pitch2D(props: PitchProps) {
 
     /** Turn one match event into a short ball move that fits inside one minute. */
     const startAction = (a: PitchAction) => {
-      const dir = a.side === 0 ? 1 : -1;
       const speed = Math.max(1, stateRef.current.speed || 1);
-      const budget = Math.min(760, (300 / speed) * 0.7);
+      // A move keeps a minimum length, so the players never jump between spots.
+      const budget = clamp(1650 / speed, 330, 1650);
       segKind = a.type;
       curAction = a;
       idleTeam = a.side === 0 ? 1 : 0;
+      const log = ((window as unknown as { __pitchStarts?: unknown[] }).__pitchStarts ??= []);
+      log.push({ min: a.min, type: a.type, side: a.side });
+      if (log.length > 200) log.shift();
+      const dir = a.side === 0 ? 1 : -1;
+      const goalX = a.side === 0 ? 101 : -1;
 
       if (a.type === "kickoff" || a.type === "half") {
-        queue([{ x: 50, y: 50, dur: budget * 0.8, sx: ball.x, sy: ball.y }]);
+        queue([{ x: 50, y: 50, dur: budget * 0.7, sx: ball.x, sy: ball.y }]);
+        owner = null;
         return;
       }
+
+      const mates = players
+        .map((pl, i) => ({ pl, i }))
+        .filter((o) => o.pl.home === (a.side === 0) && o.pl.line !== "GK");
+      if (mates.length === 0) return;
+
+      const distTo = (o: { pl: P }, x: number, y: number) => Math.hypot(o.pl.x - x, o.pl.y - y);
+      // The man closest to the goal takes the shot, a central man carries the ball.
+      const shooter = mates.slice().sort((p, q) => distTo(p, goalX, 50) - distTo(q, goalX, 50))[0];
+      const carrier =
+        mates
+          .filter((o) => o.i !== shooter.i)
+          .sort((p, q) => distTo(p, 50, 50) - distTo(q, 50, 50))[0] ?? shooter;
+
       if (a.type === "goal" || a.type === "save" || a.type === "miss" || a.type === "shot") {
+        const aimY = clamp(shooter.pl.baseY + rand(-5, 5), 36, 64);
+        const boxX = clamp(goalX - dir * (12 + rand(0, 8)), 8, 92);
+        owner = carrier.i;
         queue([
-          { x: 50 + dir * 10, y: rand(32, 68), dur: budget * 0.22, sx: ball.x, sy: ball.y },
-          { x: 50 + dir * 22, y: rand(26, 74), dur: budget * 0.24, sx: 0, sy: 0 },
-          { x: 50 + dir * 33, y: rand(36, 64), dur: budget * 0.26, sx: 0, sy: 0 },
-          { x: dir > 0 ? 101 : -1, y: rand(44, 56), dur: budget * 0.28, sx: 0, sy: 0, shot: true },
+          { x: 50 + dir * 16, y: clamp(carrier.pl.y + rand(-6, 6), 22, 78), dur: budget * 0.26, sx: ball.x, sy: ball.y, carry: carrier.i },
+          { x: shooter.pl.x, y: shooter.pl.y, dur: budget * 0.22, sx: 0, sy: 0, to: shooter.i },
+          { x: boxX, y: aimY, dur: budget * 0.28, sx: 0, sy: 0, carry: shooter.i },
+          { x: dir > 0 ? 101 : -1, y: aimY, dur: budget * 0.24, sx: 0, sy: 0, shot: true },
         ]);
         return;
       }
-      // Info, cards and other notes become a simple pass on that side.
+
+      // Info, cards and other notes become a pass between two real teammates.
+      const other = mates.find((o) => o.i !== carrier.i) ?? carrier;
       queue([
-        { x: 50 + dir * rand(6, 16), y: rand(24, 76), dur: budget * 0.5, sx: ball.x, sy: ball.y },
-        { x: 50 + dir * rand(18, 28), y: rand(24, 76), dur: budget * 0.5, sx: 0, sy: 0 },
+        { x: other.pl.x, y: other.pl.y, dur: budget * 0.6, sx: ball.x, sy: ball.y, to: other.i },
       ]);
+      owner = carrier.i;
     };
 
     const idlePass = (now: number) => {
-      const from = nearest(idleTeam, ball.x, ball.y);
-      if (from < 0) return;
-      const src = players[from];
-      // Receive the ball first if it is far away.
-      if (Math.hypot(src.x - ball.x, src.y - ball.y) > 18) {
-        queue([{ x: src.x, y: src.y, dur: 320, sx: ball.x, sy: ball.y }]);
-        segKind = "info";
-        idleNext = now + 620;
+      const speed = Math.max(1, stateRef.current.speed || 1);
+      if (owner === null || owner < 0 || (players[owner] && (players[owner].home ? 0 : 1) !== idleTeam)) {
+        owner = nearest(idleTeam, ball.x, ball.y);
+      }
+      if (owner === null || owner < 0) return;
+      const src = players[owner];
+      // Give the ball to a teammate who stands ahead of the carrier.
+      const mates = players
+        .map((pl, i) => ({ pl, i }))
+        .filter((o) => o.pl.home === src.home && o.pl.line !== "GK" && o.i !== owner);
+      if (mates.length === 0) {
+        idleNext = now + 900 / speed;
         return;
       }
-      const to = nearest(idleTeam, src.x + (src.home ? 14 : -14), src.y + rand(-14, 14));
-      if (to >= 0 && to !== from) {
-        const t = players[to];
-        const speed = Math.max(1, stateRef.current.speed || 1);
-        queue([{ x: t.x, y: t.y, dur: Math.min(360, (300 / speed) * 0.8), sx: ball.x, sy: ball.y }]);
-        segKind = "info";
-      }
-      idleNext = now + 320 / Math.max(1, stateRef.current.speed || 1);
+      const dir = src.home ? 1 : -1;
+      const ahead = mates.filter((o) => (o.pl.x - src.x) * dir > 3);
+      const target = (ahead.length > 0 ? ahead : mates).sort(
+        (p, q) => Math.abs(p.pl.y - src.y) - Math.abs(q.pl.y - src.y),
+      )[0];
+      queue([{ x: target.pl.x, y: target.pl.y, dur: clamp(520 / speed, 150, 520), sx: ball.x, sy: ball.y, to: target.i }]);
+      segKind = "info";
+      owner = target.i;
+      idleNext = now + clamp(760 / speed, 220, 760);
     };
 
     const step = (dt: number, now: number) => {
@@ -266,37 +315,57 @@ export default function Pitch2D(props: PitchProps) {
       const ballX = ball.x;
       const ballY = ball.y;
 
+      const activeSeg = segIndex < seq.length ? seq[segIndex] : null;
+      const attackingHome = curAction ? curAction.side === 0 : true;
+      const attack = curAction && (segKind === "goal" || segKind === "save" || segKind === "miss" || segKind === "shot");
+
       // Team shape follows the ball.
       const chase: [number, number] = [nearest(0, ballX, ballY), nearest(1, ballX, ballY)];
       players.forEach((pl, idx) => {
         const team: 0 | 1 = pl.home ? 0 : 1;
         const dir = pl.home ? 1 : -1;
-        const push = ((ballX - 50) / 50) * (pl.home === (segKind === "goal" || segKind === "save" || segKind === "miss") ? 14 : 10);
+        const push = ((ballX - 50) / 50) * (attack ? 16 : 10);
         const squeeze = 1 - Math.min(14, Math.abs(ballX - 50) * 0.18) / 100;
 
         let tx = pl.baseX + push * dir;
         let ty = 50 + (pl.baseY - 50) * squeeze;
 
+        // A man close to the ball steps in to press, but only a little.
         const d = Math.hypot(pl.x - ballX, pl.y - ballY);
-        const pressRange = pl.line === "GK" ? 8 : 24;
+        const pressRange = pl.line === "GK" ? 7 : 15;
         if (d < pressRange) {
-          const w = (1 - d / pressRange) * (pl.line === "GK" ? 0.3 : 0.8);
+          const w = (1 - d / pressRange) * (pl.line === "GK" ? 0.25 : 0.32);
           tx += (ballX - tx) * w;
           ty += (ballY - ty) * w;
         }
 
-        // The nearest teammate chases the ball.
+        // Only the nearest teammate runs at the ball; the rest hold shape.
         if (chase[team] === idx && pl.line !== "GK") {
-          tx += (ballX - tx) * 0.55;
-          ty += (ballY - ty) * 0.55;
+          tx += (ballX - tx) * 0.62;
+          ty += (ballY - ty) * 0.62;
+        }
+
+        // During an attack the forwards run at the box and the carrier drives the ball.
+        if (attack && (pl.home ? 0 : 1) === (attackingHome ? 0 : 1)) {
+          if (pl.line === "ATT") {
+            tx += (pl.home ? 1 : -1) * 9;
+            ty = 50 + (pl.baseY - 50) * 0.62;
+          } else if (pl.line === "MID") {
+            tx += (pl.home ? 1 : -1) * 5;
+          }
+        }
+        if (activeSeg?.carry === idx) {
+          tx = activeSeg.x;
+          ty = activeSeg.y;
         }
 
         tx = clamp(tx, 3, 97);
         ty = clamp(ty, 4, 96);
 
         const speed = pl.line === "GK" ? 16 : pl.role === "CB" ? 20 : 24;
-        pl.vx += (tx - pl.x) * 0.03;
-        pl.vy += (ty - pl.y) * 0.03;
+        const drive = activeSeg?.carry === idx ? 2.2 : 1;
+        pl.vx += (tx - pl.x) * 0.03 * drive;
+        pl.vy += (ty - pl.y) * 0.03 * drive;
         const v = Math.hypot(pl.vx, pl.vy);
         const cap = speed * dt;
         if (v > cap) {
@@ -313,14 +382,52 @@ export default function Pitch2D(props: PitchProps) {
         if (pl.kick > 0) pl.kick = Math.max(0, pl.kick - dt * 2.4);
       });
 
+      // Keep players apart: two men never stand in the same spot.
+      // Three passes settle a crowd without any visible jump.
+      const MIN_GAP = 6.2;
+      for (let pass = 0; pass < 3; pass++) {
+        for (let a = 0; a < players.length; a++) {
+          for (let b = a + 1; b < players.length; b++) {
+            const pa = players[a];
+            const pb = players[b];
+            const dx = pb.x - pa.x;
+            const dy = pb.y - pa.y;
+            const dist = Math.hypot(dx, dy) || 0.01;
+            if (dist >= MIN_GAP) continue;
+            const pushAway = (MIN_GAP - dist) * 0.5;
+            const ux = dx / dist;
+            const uy = dy / dist;
+            const gk = pa.line === "GK" || pb.line === "GK";
+            const aShare = gk ? (pa.line === "GK" ? 0.1 : 0.9) : 0.5;
+            pa.x -= ux * pushAway * 2 * aShare;
+            pa.y -= uy * pushAway * 2 * aShare;
+            pb.x += ux * pushAway * 2 * (1 - aShare);
+            pb.y += uy * pushAway * 2 * (1 - aShare);
+            pa.x = clamp(pa.x, 3, 97);
+            pa.y = clamp(pa.y, 4, 96);
+            pb.x = clamp(pb.x, 3, 97);
+            pb.y = clamp(pb.y, 4, 96);
+          }
+        }
+      }
+
       if (p.active) {
         if (segIndex < seq.length) {
           const seg = seq[segIndex];
           segElapsed += dt * 1000;
           const t = clamp(segElapsed / seg.dur, 0, 1);
           const e = ease(t);
-          ball.x = seg.sx + (seg.x - seg.sx) * e;
-          ball.y = seg.sy + (seg.y - seg.sy) * e;
+          let tgX = seg.x;
+          let tgY = seg.y;
+          if (seg.carry !== undefined && players[seg.carry]) {
+            tgX = players[seg.carry].x;
+            tgY = players[seg.carry].y;
+          } else if (seg.to !== undefined && players[seg.to]) {
+            tgX = players[seg.to].x;
+            tgY = players[seg.to].y;
+          }
+          ball.x = seg.sx + (tgX - seg.sx) * e;
+          ball.y = seg.sy + (tgY - seg.sy) * e;
 
           if (seg.shot) {
             const defTeam: 0 | 1 = curAction && curAction.side === 0 ? 1 : 0;
@@ -334,6 +441,17 @@ export default function Pitch2D(props: PitchProps) {
           }
 
           if (t >= 1) {
+            // A shot always ends at the goal line of the attacking side.
+            if (seg.shot) {
+              const checks = ((window as unknown as { __pitchGoalChecks?: unknown[] }).__pitchGoalChecks ??= []);
+              checks.push({
+                min: curAction?.min ?? p.minute,
+                side: curAction?.side ?? 0,
+                kind: curAction?.type ?? "shot",
+                ballX: +ball.x.toFixed(1),
+                at: Math.round(now),
+              });
+            }
             segIndex++;
             segElapsed = 0;
             const next = seq[segIndex];
@@ -343,18 +461,12 @@ export default function Pitch2D(props: PitchProps) {
             } else {
               // Sequence complete.
               if (segKind === "goal") {
-                const checks = ((window as unknown as { __pitchGoalChecks?: unknown[] }).__pitchGoalChecks ??= []);
-                checks.push({
-                  min: curAction?.min ?? p.minute,
-                  side: curAction?.side ?? 0,
-                  ballX: +ball.x.toFixed(1),
-                  at: Math.round(now),
-                });
                 ripple = 1;
                 rippleSide = curAction?.side ?? 0;
                 shake = 1;
                 ball.x = 50;
                 ball.y = 50;
+                owner = nearest(curAction && curAction.side === 0 ? 1 : 0, 50, 50);
                 idleNext = now + 600;
               } else if (segKind === "save" || segKind === "miss") {
                 const gkIdx = players.findIndex(
@@ -363,6 +475,7 @@ export default function Pitch2D(props: PitchProps) {
                 if (gkIdx >= 0) {
                   ball.x = players[gkIdx].x;
                   ball.y = players[gkIdx].y;
+                  owner = gkIdx;
                 }
                 idleTeam = curAction && curAction.side === 0 ? 1 : 0;
                 idleNext = now + 700;
@@ -376,11 +489,22 @@ export default function Pitch2D(props: PitchProps) {
         }
       }
 
+      // Between moves the ball stays at the feet of the man who has it.
+      if (segIndex >= seq.length && owner !== null && players[owner]) {
+        const o = players[owner];
+        const k = Math.min(1, dt * 12);
+        ball.x += (o.x - ball.x) * k;
+        ball.y += (o.y - ball.y) * k;
+      }
+
       if (now - lastDebug > 250) {
         lastDebug = now;
+        let nearestGap = 999;
+        for (const pl of players) nearestGap = Math.min(nearestGap, Math.hypot(pl.x - ball.x, pl.y - ball.y));
         (window as unknown as { __pitchDebug?: unknown }).__pitchDebug = {
           x: +ball.x.toFixed(1),
           y: +ball.y.toFixed(1),
+          nearest: +nearestGap.toFixed(2),
           minute: p.minute,
           kind: segKind,
           speed: stateRef.current.speed,
@@ -529,7 +653,7 @@ export default function Pitch2D(props: PitchProps) {
         ctx.strokeRect(gx, Y(43.5), 7, fh * 0.13);
       }
 
-      const r = Math.max(6.2, Math.min(12, fw / 58));
+      const r = Math.max(6, Math.min(10.4, fw / 68));
       players.forEach((pl, i) => {
         const x = X(pl.x);
         const y = Y(pl.y);

@@ -42,6 +42,8 @@ export default function Home() {
   const wageBill = squad.reduce((s, p) => s + p.wage, 0);
   const training = career.training ?? { focus: "balanced", intensity: 1 };
   const pressWaiting = (career.press?.pending ?? []).length;
+  const form = results.slice(0, 5).map((r) => r.res as "W" | "D" | "L");
+  const avgMorale = squad.length ? Math.round(squad.reduce((s, p) => s + p.morale, 0) / squad.length) : 0;
 
   const totalMatches = career.fixtures.filter((f) => f.leagueId === career.leagueId && (f.home === career.clubId || f.away === career.clubId)).length;
   const played = myMatches.filter((f) => f.leagueId === career.leagueId).length;
@@ -49,48 +51,64 @@ export default function Home() {
   const daysAway = next ? Math.max(0, Math.round((new Date(next.date).getTime() - new Date(career.date).getTime()) / 86400000)) : 0;
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr]">
-        <section className="panel relative overflow-hidden !rounded-[24px]">
+    <div className="stagger space-y-4">
+      <div className="grid items-start gap-4 lg:grid-cols-[1.6fr_1fr]">
+        <section className="panel lift relative overflow-hidden !rounded-[26px]">
           <div
-            className="pointer-events-none absolute inset-x-0 top-0 h-32 opacity-50"
-            style={{ background: `radial-gradient(600px 140px at 18% 0%, ${club.colors[0]}55, transparent 72%)` }}
+            className="pointer-events-none absolute inset-x-0 top-0 h-44 opacity-70"
+            style={{ background: `radial-gradient(700px 180px at 16% -10%, ${club.colors[0]}55, transparent 72%)` }}
           />
           <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[#3ddc97]/10 blur-3xl" />
           <div className="relative p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <div className="label">{next ? "Sıradaki maç" : "Sezon bitti"}</div>
-              <Pill tone="mint">{league.name}</Pill>
+              <div className="flex items-center gap-2">
+                {form.length > 0 && <FormDots form={form} size={16} />}
+                <Pill tone="mint">{league.name}</Pill>
+              </div>
             </div>
 
             {next ? (
               <>
-                <div className="mt-5 flex items-center gap-4 rounded-[16px] border border-white/[0.06] bg-black/20 p-3.5">
-                  <div className="flex flex-1 items-center gap-3">
-                    <Crest club={career.clubs[next.home]} size={46} />
-                    <div className="min-w-0">
-                      <div className="truncate text-[15px] font-semibold tracking-tight text-white">{career.clubs[next.home].name}</div>
-                      <div className="text-[10.5px] text-[#7c8794]">Ev sahibi</div>
+                <div className="mt-5 rounded-[20px] border border-white/[0.07] bg-black/25 p-4 shadow-[0_1px_0_rgba(255,255,255,0.05)_inset] sm:p-5">
+                  <div className="flex items-center gap-3 sm:gap-5">
+                    <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+                      <Crest club={career.clubs[next.home]} size={58} glow={next.home === career.clubId} />
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-semibold tracking-tight text-white sm:text-[15px]">
+                          {career.clubs[next.home].name}
+                        </div>
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-[#7b8794]">
+                          {next.home === career.clubId ? "Ev sahibi · sen" : "Ev sahibi"}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="shrink-0 text-center">
-                    <div className="num text-[11px] font-semibold text-[#6ee7b7]">{fmtShort(next.date)}</div>
-                    <div className="display my-0.5 text-[13px] font-bold text-[#3d4650]">VS</div>
-                    <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#6b7683]">{next.round}. hafta</div>
-                  </div>
-                  <div className="flex flex-1 items-center justify-end gap-3 text-right">
-                    <div className="min-w-0">
-                      <div className="truncate text-[15px] font-semibold tracking-tight text-white">{career.clubs[next.away].name}</div>
-                      <div className="text-[10.5px] text-[#7c8794]">Deplasman</div>
+                    <div className="shrink-0 text-center">
+                      <div className="display text-[13px] font-bold text-[#4a5460]">VS</div>
+                      <div className="num mt-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-[#dde5ed]">
+                        {next.round}. hafta
+                      </div>
+                      <div className="num mt-1 text-[10px] text-[#6ee7b7]">{fmtShort(next.date)}</div>
                     </div>
-                    <Crest club={career.clubs[next.away]} size={46} />
+                    <div className="flex min-w-0 flex-1 flex-col items-center gap-2 text-center">
+                      <Crest club={career.clubs[next.away]} size={58} glow={next.away === career.clubId} />
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-semibold tracking-tight text-white sm:text-[15px]">
+                          {career.clubs[next.away].name}
+                        </div>
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-[#7b8794]">
+                          {next.away === career.clubId ? "Deplasman · sen" : "Deplasman"}
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
-                <div className="mt-5 grid grid-cols-3 gap-2">
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Mini label="Rakip gücü" value={`${career.clubs[next.home === career.clubId ? next.away : next.home].reputation}`} />
                   <Mini label="Puanın" value={row ? `${row.pts}` : "—"} />
                   <Mini label="Kalan gün" value={`${daysAway}`} />
+                  <Mini label="Moral" value={`${avgMorale}`} color={avgMorale >= 70 ? "#6ee7b7" : avgMorale >= 50 ? "#fcd34d" : "#fca5b5"} />
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2">
@@ -99,15 +117,15 @@ export default function Home() {
                     onClick={() => setTalking(true)}
                   >
                     <span className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover:opacity-100 sheen" />
-                    <span className="relative flex items-center justify-center gap-2">
+                    <span className="relative flex items-center justify-center gap-2 whitespace-nowrap">
                       <Icon name="play" size={12} /> {daysAway === 0 ? "Maça çık" : "Maça git"}
                     </span>
                   </button>
-                  <button className="btn btn-ghost" onClick={() => go("tactics")}>
-                    <Icon name="tactics" size={13} /> Taktik
+                  <button className="btn btn-ghost" onClick={() => go("tactics")} title="Taktik">
+                    <Icon name="tactics" size={13} /> <span className="hidden sm:inline">Taktik</span>
                   </button>
-                  <button className="btn btn-ghost" onClick={() => go("training")}>
-                    <Icon name="chart" size={13} /> Antrenman
+                  <button className="btn btn-ghost" onClick={() => go("training")} title="Antrenman">
+                    <Icon name="chart" size={13} /> <span className="hidden sm:inline">Antrenman</span>
                   </button>
                 </div>
               </>
@@ -120,25 +138,35 @@ export default function Home() {
           </div>
         </section>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+        <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-1">
           <Panel title="Yönetim" action={<Pill tone={career.boardConfidence > 55 ? "good" : "warn"}>{career.boardConfidence > 55 ? "Memnun" : "İzliyor"}</Pill>}>
-            <div className="flex items-center gap-4 p-4">
-              <Ring value={career.boardConfidence} size={58} label="Güven" />
-              <div className="min-w-0">
-                <div className="text-[11px] uppercase tracking-wide text-[#6b7683]">Hedef</div>
-                <div className="mt-0.5 text-[13px] font-medium leading-5 text-[#e8edf2]">{career.boardTarget}</div>
-                <div className="mt-1 text-[11px] text-[#7c8794]">
-                  {pos > 0 ? `Şu an ${pos}. sıradasın · ${row?.pts ?? 0} puan` : "Sezon başlamadı"}
+            <div className="p-4">
+              <div className="flex items-center gap-4">
+                <Ring value={career.boardConfidence} size={62} label="Güven" />
+                <div className="min-w-0">
+                  <div className="text-[9px] uppercase tracking-[0.12em] text-[#6b7683]">Hedef</div>
+                  <div className="mt-0.5 text-[13px] font-medium leading-5 text-[#e8edf2]">{career.boardTarget}</div>
+                  <div className="mt-1 text-[11px] text-[#7c8794]">
+                    {pos > 0 ? `Şu an ${pos}. sıradasın · ${row?.pts ?? 0} puan` : "Sezon başlamadı"}
+                  </div>
                 </div>
               </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Mini label="Taraftar" value={`${career.fans ?? 55}`} />
+                <Mini label="Basın" value={pressWaiting ? `${pressWaiting} soru` : "Hazır"} color={pressWaiting ? "#fcd34d" : undefined} />
+              </div>
+              <button onClick={() => go("morale")} className="chip mt-2 w-full justify-between">
+                <span>Soyunma odası · moral {avgMorale}</span>
+                <Icon name="chevron" size={12} />
+              </button>
             </div>
           </Panel>
 
           <Panel title="Kadro durumu" action={<TextButton onClick={() => go("squad")} icon="arrowRight">Aç</TextButton>}>
             <div className="space-y-3 p-4">
               <div className="grid grid-cols-3 gap-2">
-                <Mini label="Oyuncu" value={`${squad.length}`} />
-                <Mini label="Ort. güç" value={`${avgCa}`} color={caColor(avgCa)} />
+                <Mini label="Kadro" value={`${squad.length}`} />
+                <Mini label="Güç" value={`${avgCa}`} color={caColor(avgCa)} />
                 <Mini label="Ücret" value={`${(wageBill / 1_000_000).toFixed(0)}M`} />
               </div>
               <div>
@@ -160,7 +188,7 @@ export default function Home() {
               ) : (
                 <div className="text-[11px] text-[#6b7683]">Sakat yok. Kadro hazır.</div>
               )}
-              <button onClick={() => go("training")} className="flex w-full items-center justify-between rounded-[10px] border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-[11px] text-[#8b96a3] hover:border-white/[0.14]">
+              <button onClick={() => go("training")} className="chip w-full justify-between">
                 <span>Antrenman: {training.focus === "balanced" ? "dengeli" : training.focus === "attack" ? "hücum" : training.focus === "defence" ? "defans" : training.focus === "fitness" ? "fizik" : "teknik"} · {["hafif", "normal", "yoğun"][training.intensity]}</span>
                 <Icon name="chevron" size={12} />
               </button>
@@ -196,8 +224,7 @@ export default function Home() {
                 <div key={r.clubId} className={`flex items-center gap-2 px-3 py-[7px] text-[12px] ${isMe ? "bg-[#12332a]/60" : ""}`}>
                   <span className="num w-4 text-[10.5px] text-[#6b7683]">{i + 1}</span>
                   <Crest club={career.clubs[r.clubId]} size={18} />
-                  <span className={`flex-1 truncate ${isMe ? "font-semibold text-[#6ee7b7]" : "text-[#dbe3ea]"}`}>{career.clubs[r.clubId].name}</span>
-                  <FormDots form={r.form} size={14} />
+                  <span className={`min-w-0 flex-1 truncate ${isMe ? "font-semibold text-[#6ee7b7]" : "text-[#dbe3ea]"}`}>{career.clubs[r.clubId].name}</span>
                   <span className="num w-6 text-right text-[11px] text-[#93a0ad]">{r.pl}</span>
                   <span className="num w-7 text-right text-[11.5px] font-semibold text-white">{r.pts}</span>
                 </div>
@@ -266,10 +293,8 @@ export default function Home() {
             </div>
           </div>
         </Panel>
-      </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Panel title="Gelen Kutusu" action={<TextButton onClick={() => go("inbox")} icon="arrowRight">Gelen kutusu</TextButton>}>
+        <Panel className="md:col-span-2" title="Gelen Kutusu" action={<TextButton onClick={() => go("inbox")} icon="arrowRight">Gelen kutusu</TextButton>}>
           {unread.length === 0 ? (
             <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">Okunmamış mesaj yok.</div>
           ) : (
@@ -334,9 +359,9 @@ export default function Home() {
 
 function Mini({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
-    <div className="rounded-[10px] border border-white/[0.05] bg-white/[0.02] px-2.5 py-2">
-      <div className="truncate text-[9.5px] uppercase tracking-wider text-[#6b7683]">{label}</div>
-      <div className="num mt-0.5 truncate text-[12px] font-semibold" style={{ color: color ?? "#e8edf2" }}>
+    <div className="tile px-2.5 py-2">
+      <div className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[#6b7686]">{label}</div>
+      <div className="num mt-0.5 truncate text-[13px] font-semibold" style={{ color: color ?? "#f2f5f8" }}>
         {value}
       </div>
     </div>

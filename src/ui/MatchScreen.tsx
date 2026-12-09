@@ -16,6 +16,8 @@ export default function MatchScreen() {
   const [flash, setFlash] = useState<string | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [popKey, setPopKey] = useState(0);
+  // Wait a moment after the last minute, so the final move can finish on the pitch.
+  const [settled, setSettled] = useState(false);
 
   useEffect(() => {
     if (!playing || !live) return;
@@ -40,8 +42,14 @@ export default function MatchScreen() {
   }, [minute]);
 
   useEffect(() => {
-    if (minute >= 90) setPlaying(false);
-  }, [minute]);
+    if (minute < 90) {
+      setSettled(false);
+      return;
+    }
+    setPlaying(false);
+    const id = setTimeout(() => setSettled(true), Math.max(700, 1900 / speed));
+    return () => clearTimeout(id);
+  }, [minute, speed]);
 
   const score = useMemo(() => {
     if (!live) return [0, 0];
@@ -198,7 +206,7 @@ export default function MatchScreen() {
               minute={minute}
               speed={speed}
               highlight={null}
-              active={playing}
+              active={playing || (minute >= 90 && !settled)}
             />
           </div>
 
@@ -225,7 +233,7 @@ export default function MatchScreen() {
             </div>
           )}
 
-          {minute >= 90 && (
+          {minute >= 90 && settled && (
             <div className="absolute inset-2 grid place-items-center rounded-[18px] bg-black/65 backdrop-blur-[3px] sm:inset-3">
               <div className="pop-in rounded-[20px] border border-white/[0.08] bg-[#0b0f12]/95 px-9 py-6 text-center shadow-[0_40px_90px_-40px_rgba(0,0,0,1)]">
                 <div className="label">Maç sonu</div>

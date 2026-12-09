@@ -66,39 +66,36 @@ export default function Squad() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="stagger space-y-4">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="panel px-4 py-3">
+        <div className="panel lift px-4 py-3">
           <div className="label">Kadro</div>
-          <div className="num text-lg font-semibold text-white">{squad.length}</div>
+          <div className="display num mt-0.5 text-[19px] font-semibold text-white">{squad.length}</div>
+          <div className="text-[10px] text-[#7c8794]">kayıtlı oyuncu</div>
         </div>
-        <div className="panel px-4 py-3">
+        <div className="panel lift px-4 py-3">
           <div className="label">Ortalama güç</div>
-          <div className="num text-lg font-semibold" style={{ color: caColor(avgCa) }}>{avgCa}</div>
+          <div className="display num mt-0.5 text-[19px] font-semibold" style={{ color: caColor(avgCa) }}>{avgCa}</div>
+          <div className="text-[10px] text-[#7c8794]">CA ortalaması</div>
         </div>
-        <div className="panel px-4 py-3">
+        <div className="panel lift px-4 py-3">
           <div className="label">Ortalama yaş</div>
-          <div className="num text-lg font-semibold text-white">{avgAge}</div>
+          <div className="display num mt-0.5 text-[19px] font-semibold text-white">{avgAge}</div>
+          <div className="text-[10px] text-[#7c8794]">kadro dengesi</div>
         </div>
-        <div className="panel px-4 py-3">
+        <div className="panel lift px-4 py-3">
           <div className="label">Yıllık ücret</div>
-          <div className="num text-lg font-semibold text-white">{money(totalWage)}</div>
-          <div className="text-[10px] text-[#7f918d]">Kadro değeri {money(totalValue)}</div>
+          <div className="display num mt-0.5 text-[19px] font-semibold text-white">{money(totalWage)}</div>
+          <div className="text-[10px] text-[#7c8794]">Kadro değeri {money(totalValue)}</div>
         </div>
       </div>
 
       <Panel
         title="A takım"
         action={
-          <div className="flex gap-1">
+          <div className="seg">
             {(["all", "best", "young"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className={`rounded-md px-2 py-1 text-[11px] capitalize ${
-                  view === v ? "bg-[#16302a] text-[#6ee7b7]" : "text-[#7f918d] hover:text-white"
-                }`}
-              >
+              <button key={v} onClick={() => setView(v)} data-active={view === v} className="seg-item">
                 {v === "best" ? "İlk 11" : v === "all" ? "Tümü" : "Gençler"}
               </button>
             ))}
@@ -132,7 +129,7 @@ export default function Squad() {
                     <td className="num text-[11px] font-semibold text-[#8a9a96]">{p.pos}</td>
                     <td>
                       <div className="flex items-center gap-2">
-                        <span className="whitespace-nowrap font-medium text-[#eaf2ef]">{p.name}</span>
+                        <span className="whitespace-nowrap font-medium text-[#f2f5f8]">{p.name}</span>
                         {p.injury > 0 && <span className="whitespace-nowrap rounded bg-[#3d1a1a] px-1 text-[9px] text-[#fca5a5]">SAKAT {p.injury}h</span>}
                         {p.ban > 0 && <span className="whitespace-nowrap rounded bg-[#382f16] px-1 text-[9px] text-[#fcd34d]">CEZA</span>}
                         {p.alt.length > 0 && <span className="text-[9px] text-[#5d6d69]">{p.alt.join("/")}</span>}

@@ -15,28 +15,34 @@ export default function Club() {
   const avg = squad.length ? Math.round(squad.reduce((s, p) => s + p.ca, 0) / squad.length) : 0;
 
   return (
-    <div className="space-y-4">
-      <div className="panel flex flex-wrap items-center gap-5 p-5">
-        <Crest club={club} size={64} />
-        <div>
-          <h1 className="text-2xl font-bold text-white">{club.name}</h1>
-          <div className="text-[12px] text-[#9fb0ac]">
-            {league.name} · {league.country} · İtibar {club.reputation}
+    <div className="stagger space-y-4">
+      <div className="panel lift relative overflow-hidden !rounded-[26px] p-5 sm:p-6">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-40 opacity-60"
+          style={{ background: `radial-gradient(620px 160px at 12% -20%, ${club.colors[0]}55, transparent 72%)` }}
+        />
+        <div className="relative flex flex-wrap items-center gap-5">
+          <Crest club={club} size={76} glow />
+          <div className="min-w-0">
+            <h1 className="display text-[24px] font-bold tracking-tight text-white">{club.name}</h1>
+            <div className="text-[12px] text-[#98a3b1]">
+              {league.name} · {league.country} · İtibar {club.reputation}
+            </div>
+            <div className="mt-1 text-[11px] text-[#7b8794]">Teknik direktör: {career.manager}</div>
           </div>
-          <div className="mt-1 text-[11px] text-[#7f918d]">Teknik direktör: {career.manager}</div>
-        </div>
-        <div className="ml-auto grid grid-cols-3 gap-6 text-right">
-          <div>
-            <div className="label">Sıra</div>
-            <div className="num text-xl font-bold text-white">{pos > 0 ? pos : "—"}</div>
-          </div>
-          <div>
-            <div className="label">Kadro değeri</div>
-            <div className="num text-xl font-bold text-white">{money(squadValue)}</div>
-          </div>
-          <div>
-            <div className="label">Ort. güç</div>
-            <div className="num text-xl font-bold" style={{ color: caColor(avg) }}>{avg}</div>
+          <div className="ml-auto grid w-full grid-cols-3 gap-3 sm:w-auto sm:gap-4">
+            <div className="tile px-3 py-2.5 text-center sm:min-w-[92px]">
+              <div className="label">Sıra</div>
+              <div className="num text-[18px] font-bold text-white">{pos > 0 ? pos : "—"}</div>
+            </div>
+            <div className="tile px-3 py-2.5 text-center sm:min-w-[92px]">
+              <div className="label">Kadro değeri</div>
+              <div className="num text-[18px] font-bold text-white">{money(squadValue)}</div>
+            </div>
+            <div className="tile px-3 py-2.5 text-center sm:min-w-[92px]">
+              <div className="label">Ort. güç</div>
+              <div className="num text-[18px] font-bold" style={{ color: caColor(avg) }}>{avg}</div>
+            </div>
           </div>
         </div>
       </div>
@@ -59,7 +65,7 @@ export default function Club() {
           <div className="space-y-4 p-4">
             <div>
               <div className="label">Sezon hedefi</div>
-              <div className="text-[14px] font-medium text-[#eaf2ef]">{career.boardTarget}</div>
+              <div className="text-[14px] font-medium text-[#f2f5f8]">{career.boardTarget}</div>
             </div>
             <div>
               <div className="label mb-1">Yönetim güveni</div>
@@ -68,7 +74,7 @@ export default function Club() {
                 <span className="num text-[12px] text-[#dbe6e3]">{career.boardConfidence}%</span>
               </div>
             </div>
-            <div className="text-[12px] leading-5 text-[#9fb0ac]">
+            <div className="text-[12px] leading-5 text-[#98a3b1]">
               Yönetim sonuçları ve ücret yükünü takip eder. Güveni yüksek tut, işini koru.
             </div>
           </div>
@@ -80,14 +86,14 @@ export default function Club() {
           {(["GK", "DEF", "MID", "ATT"] as const).map((line) => {
             const group = squad.filter((p) => p.line === line).sort((a, b) => b.ca - a.ca);
             return (
-              <div key={line} className="rounded-lg border border-[#1e2a28] bg-[#0e1514] p-3">
+              <div key={line} className="subpanel p-3">
                 <div className="mb-1 flex items-center justify-between">
                   <span className="label">{line === "DEF" ? "Defans" : line === "MID" ? "Orta saha" : line === "ATT" ? "Hücum" : "Kaleciler"}</span>
                   <span className="num text-[11px] text-[#7f918d]">{group.length}</span>
                 </div>
                 {group.slice(0, 4).map((p) => (
                   <div key={p.id} className="flex items-center justify-between text-[11px]">
-                    <span className="truncate text-[#dbe6e3]">{p.name}</span>
+                    <span className="truncate text-[#dde5ed]">{p.name}</span>
                     <span className="num" style={{ color: caColor(p.ca) }}>{p.ca}</span>
                   </div>
                 ))}
@@ -103,8 +109,8 @@ export default function Club() {
 function Line({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between text-[12px]">
-      <span className="text-[#7f918d]">{label}</span>
-      <span className="num font-medium text-[#eaf2ef]">{value}</span>
+      <span className="text-[#7b8794]">{label}</span>
+      <span className="num font-medium text-[#f2f5f8]">{value}</span>
     </div>
   );
 }

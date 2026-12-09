@@ -16,7 +16,7 @@ export default function LeagueTable() {
   }, [career]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+    <div className="stagger grid gap-4 lg:grid-cols-[1fr_320px]">
       <Panel title={league.name}>
         <div className="max-h-[calc(100vh-190px)] overflow-auto">
           <table className="grid-table">
@@ -40,8 +40,8 @@ export default function LeagueTable() {
                 const club = career.clubs[r.clubId];
                 const isMe = r.clubId === career.clubId;
                 return (
-                  <tr key={r.clubId} className={isMe ? "bg-[#11241d]" : "row-hover"}>
-                    <td className="num text-[11px] text-[#7f918d]">
+                  <tr key={r.clubId} className={isMe ? "bg-[#12332a]/55" : "row-hover"}>
+                    <td className="num text-[11px] text-[#7b8794]">
                       <span className="inline-flex items-center gap-1">
                         <span
                           className="inline-block h-4 w-[3px] rounded"
@@ -52,8 +52,8 @@ export default function LeagueTable() {
                     </td>
                     <td>
                       <div className="flex items-center gap-2">
-                        <Crest club={club} size={20} />
-                        <span className={`text-[12px] ${isMe ? "font-semibold text-[#6ee7b7]" : "text-[#e6ecea]"}`}>{club.name}</span>
+                        <Crest club={club} size={22} />
+                        <span className={`text-[12px] ${isMe ? "font-semibold text-[#6ee7b7]" : "text-[#e3eaf0]"}`}>{club.name}</span>
                       </div>
                     </td>
                     <td className="num text-center text-[12px] text-[#a2b1ad]">{r.pl}</td>
@@ -71,7 +71,7 @@ export default function LeagueTable() {
             </tbody>
           </table>
         </div>
-        <div className="flex gap-4 px-4 py-2 text-[10px] text-[#7f918d]">
+        <div className="flex gap-4 px-4 py-2 text-[10px] text-[#7b8794]">
           <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#34d399]" />Avrupa kupaları</span>
           <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#ef4444]" />Küme düşme</span>
         </div>
