@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import type { World } from "../types";
 import { useGame } from "../game/store";
 import { Crest } from "./components";
-import { squadOf } from "../game/core";
+import { money, squadOf } from "../game/core";
 import { newCareer } from "../game/newCareer";
+import { Icon } from "./icons";
 
 export default function StartScreen({ world }: { world: World }) {
   const startCareer = useGame((s) => s.startCareer);
@@ -12,146 +13,163 @@ export default function StartScreen({ world }: { world: World }) {
   const [manager, setManager] = useState("");
 
   const league = world.leagues.find((l) => l.id === leagueId)!;
-  const leaguesByCountry = useMemo(() => {
-    const map = new Map<string, typeof world.leagues>();
-    for (const l of world.leagues) map.set(l.country, [...(map.get(l.country) ?? []), l]);
-    return [...map.entries()];
-  }, [world]);
-
-  const clubs = world.clubs
-    .filter((c) => c.leagueId === leagueId)
-    .sort((a, b) => b.reputation - a.reputation);
+  const clubs = world.clubs.filter((c) => c.leagueId === leagueId).sort((a, b) => b.reputation - a.reputation);
 
   const preview = useMemo(() => {
     if (!clubId) return null;
     const c = newCareer(world, clubId, "x");
     const squad = squadOf(c, clubId);
     const avg = squad.length ? Math.round(squad.reduce((s, p) => s + p.ca, 0) / squad.length) : 0;
-    return { avg, count: squad.length, best: squad.sort((a, b) => b.ca - a.ca).slice(0, 3), budget: c.finances[clubId].transferBudget };
+    return { avg, count: squad.length, best: [...squad].sort((a, b) => b.ca - a.ca).slice(0, 3), budget: c.finances[clubId].transferBudget };
   }, [clubId, world]);
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(1200px_600px_at_50%_-10%,#123027_0%,#070b0a_60%)]">
-      <div className="mx-auto max-w-6xl px-6 py-10">
-        <header className="mb-10 flex items-end justify-between">
+    <div className="relative min-h-screen overflow-hidden">
+      <div className="pointer-events-none absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#3ddc97]/10 blur-[120px]" />
+      <div className="pointer-events-none absolute -right-40 top-10 h-[460px] w-[460px] rounded-full bg-[#5a82ff]/10 blur-[120px]" />
+
+      <div className="relative mx-auto max-w-6xl px-5 py-10 sm:px-8">
+        <header className="fade-up flex flex-wrap items-end justify-between gap-6">
           <div>
             <div className="label mb-2">Football management · 2026/27</div>
-            <h1 className="text-5xl font-black tracking-tight text-white">
-              TOUCH<span className="text-[#34d399]">LINE</span>
+            <h1 className="display text-[44px] font-extrabold leading-none tracking-tight text-white sm:text-[56px]">
+              TOUCH<span className="text-[#3ddc97]">LINE</span>
             </h1>
-            <p className="mt-3 max-w-xl text-sm text-[#9fb0ac]">
-              Real leagues. Real clubs. Real players with their real strengths. Take a job, build the squad and
-              watch every match on the pitch.
+            <p className="mt-3 max-w-lg text-[13.5px] leading-6 text-[#8b96a3]">
+              Real leagues, real clubs and real players with their real strengths. Take a job, build the squad,
+              then watch every match on the pitch.
             </p>
           </div>
-          <div className="hidden gap-8 text-right sm:flex">
-            <div>
-              <div className="num text-2xl font-bold text-white">{world.leagues.length}</div>
-              <div className="label">Leagues</div>
-            </div>
-            <div>
-              <div className="num text-2xl font-bold text-white">{world.clubs.length}</div>
-              <div className="label">Clubs</div>
-            </div>
-            <div>
-              <div className="num text-2xl font-bold text-white">{world.players.length.toLocaleString()}</div>
-              <div className="label">Players</div>
-            </div>
+          <div className="flex gap-7">
+            {[
+              [world.leagues.length, "Leagues"],
+              [world.clubs.length, "Clubs"],
+              [world.players.length.toLocaleString("en-GB"), "Players"],
+            ].map(([v, l]) => (
+              <div key={l as string}>
+                <div className="display num text-[24px] font-bold text-white">{v}</div>
+                <div className="label">{l}</div>
+              </div>
+            ))}
           </div>
         </header>
 
-        <div className="grid gap-4 md:grid-cols-[220px_1fr]">
-          <aside className="panel h-fit p-3">
-            {leaguesByCountry.map(([country, ls]) => (
-              <div key={country} className="mb-3">
-                <div className="label px-2 py-1">{country}</div>
-                {ls.map((l) => (
-                  <button
-                    key={l.id}
-                    onClick={() => {
-                      setLeagueId(l.id);
-                      setClubId(null);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[13px] transition ${
-                      l.id === leagueId ? "bg-[#16302a] text-[#6ee7b7]" : "text-[#a9b8b4] hover:bg-[#16211f]"
-                    }`}
-                  >
-                    <span>{l.name}</span>
-                    <span className="num text-[10px] text-[#6b7c78]">{l.clubIds.length}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </aside>
-
-          <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-white">{league.name}</h2>
-              <span className="label">Choose a club</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {clubs.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setClubId(c.id)}
-                  className={`flex items-center gap-2 rounded-xl border p-2.5 text-left transition ${
-                    clubId === c.id
-                      ? "border-[#34d399] bg-[#12241f]"
-                      : "border-[#1e2a28] bg-[#0f1615] hover:border-[#2c3a37] hover:bg-[#131c1a]"
-                  }`}
-                >
-                  <Crest club={c} size={30} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-medium text-[#e6ecea]">{c.name}</span>
-                    <span className="num block text-[10px] text-[#7f918d]">Reputation {c.reputation}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="panel mt-5 p-4">
-              <div className="grid gap-4 sm:grid-cols-[1fr_220px]">
-                <div>
-                  <label className="label mb-1 block">Your name</label>
-                  <input
-                    value={manager}
-                    onChange={(e) => setManager(e.target.value)}
-                    placeholder="Manager name"
-                    className="w-full"
-                    maxLength={28}
-                  />
-                  {preview && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-[#9fb0ac]">
-                      <span className="rounded-md bg-[#16211f] px-2 py-1">Squad {preview.count}</span>
-                      <span className="rounded-md bg-[#16211f] px-2 py-1">Average rating {preview.avg}</span>
-                      <span className="rounded-md bg-[#16211f] px-2 py-1">
-                        Budget €{(preview.budget / 1_000_000).toFixed(1)}M
-                      </span>
-                      <span className="rounded-md bg-[#16211f] px-2 py-1">
-                        Key players: {preview.best.map((p) => p.name).join(", ")}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-end">
-                  <button
-                    className="btn btn-primary w-full"
-                    disabled={!clubId}
-                    onClick={() => clubId && startCareer(clubId, manager)}
-                  >
-                    Take the job
-                  </button>
-                </div>
-              </div>
-            </div>
-          </section>
+        <div className="mt-8 flex gap-1.5 overflow-x-auto pb-2 no-scrollbar">
+          {world.leagues.map((l) => (
+            <button
+              key={l.id}
+              onClick={() => {
+                setLeagueId(l.id);
+                setClubId(null);
+              }}
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] transition ${
+                l.id === leagueId
+                  ? "border-[#3ddc97]/60 bg-[#12332a] font-semibold text-[#6ee7b7]"
+                  : "border-white/[0.08] bg-white/[0.02] text-[#93a0ad] hover:border-white/20 hover:text-white"
+              }`}
+            >
+              {l.name}
+            </button>
+          ))}
         </div>
 
-        <footer className="mt-8 text-[11px] text-[#5d6d69]">
-          Player data snapshot: {world.generatedAt}. Ratings come from the EA FC career database. This is a fan
-          project, not connected to Sports Interactive or EA.
+        <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_340px]">
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="display text-[16px] font-semibold text-white">{league.name}</h2>
+              <span className="label">{clubs.length} clubs</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {clubs.map((c, i) => {
+                const active = clubId === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    onClick={() => setClubId(c.id)}
+                    style={{ animationDelay: `${Math.min(i, 12) * 18}ms` }}
+                    className={`fade-up group flex items-center gap-2.5 rounded-[13px] border p-2.5 text-left transition ${
+                      active
+                        ? "border-[#3ddc97]/70 bg-[#0f2a22] shadow-[0_10px_30px_-16px_rgba(61,220,151,0.8)]"
+                        : "border-white/[0.06] bg-white/[0.02] hover:border-white/[0.14] hover:bg-white/[0.045]"
+                    }`}
+                  >
+                    <Crest club={c} size={32} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] font-medium text-[#e8edf2]">{c.name}</span>
+                      <span className="num block text-[10px] text-[#7c8794]">Rep {c.reputation}</span>
+                    </span>
+                    {active && <Icon name="check" size={14} className="text-[#3ddc97]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <aside className="panel h-fit p-4 lg:sticky lg:top-6">
+            <div className="label">Your appointment</div>
+            <div className="mt-2 flex items-center gap-2.5">
+              {clubId ? <Crest club={world.clubs.find((c) => c.id === clubId)} size={38} /> : <div className="h-[38px] w-[38px] rounded-lg bg-white/[0.05]" />}
+              <div className="min-w-0">
+                <div className="truncate text-[14px] font-semibold text-white">
+                  {clubId ? world.clubs.find((c) => c.id === clubId)?.name : "Pick a club"}
+                </div>
+                <div className="truncate text-[11px] text-[#7c8794]">{league.name} · {league.country}</div>
+              </div>
+            </div>
+
+            {preview && (
+              <div className="mt-3 space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <Box label="Squad" value={`${preview.count}`} />
+                  <Box label="Avg rating" value={`${preview.avg}`} />
+                  <Box label="Budget" value={money(preview.budget)} />
+                  <Box label="League" value={`${league.clubIds.length} clubs`} />
+                </div>
+                <div className="rounded-[10px] border border-white/[0.06] bg-black/20 p-2.5">
+                  <div className="text-[9.5px] uppercase tracking-wider text-[#6b7683]">Key players</div>
+                  <div className="mt-1 space-y-0.5">
+                    {preview.best.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between text-[11.5px]">
+                        <span className="truncate text-[#dbe3ea]">{p.name}</span>
+                        <span className="num text-[#7c8794]">{p.ca}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <label className="label mt-4 block">Manager name</label>
+            <input
+              value={manager}
+              onChange={(e) => setManager(e.target.value)}
+              placeholder="Your name"
+              maxLength={28}
+              className="mt-1 w-full"
+            />
+            <button className="btn btn-primary mt-3 w-full" disabled={!clubId} onClick={() => clubId && startCareer(clubId, manager)}>
+              Take the job <Icon name="arrowRight" size={13} />
+            </button>
+            <div className="mt-2 text-center text-[10px] text-[#5c6672]">
+              A career saves in this browser. No account needed.
+            </div>
+          </aside>
+        </div>
+
+        <footer className="mt-8 text-[10.5px] text-[#4c5661]">
+          Player data snapshot {world.generatedAt}, EA FC career database. Fan project. Not connected to Sports
+          Interactive, Sega or EA.
         </footer>
       </div>
+    </div>
+  );
+}
+
+function Box({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-[10px] border border-white/[0.06] bg-black/20 px-2.5 py-1.5">
+      <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">{label}</div>
+      <div className="num truncate text-[12px] font-semibold text-[#e8edf2]">{value}</div>
     </div>
   );
 }

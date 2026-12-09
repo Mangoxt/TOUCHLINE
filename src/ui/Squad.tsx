@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { useGame } from "../game/store";
-import { Panel, CaBadge } from "./components";
+import { Panel, CaBadge, Bar } from "./components";
 import { caColor, money, moraleLabel, squadOf } from "../game/core";
-import PlayerModal from "./PlayerModal";
 import type { GPlayer } from "../types";
 
 type SortKey = "pos" | "name" | "age" | "ca" | "pa" | "fitness" | "value" | "wage" | "apps" | "goals" | "contract";
@@ -11,9 +10,9 @@ const POS_ORDER = ["GK", "RB", "LB", "CB", "RWB", "LWB", "DM", "CM", "RM", "LM",
 
 export default function Squad() {
   const career = useGame((s) => s.career)!;
+  const viewPlayer = useGame((s) => s.viewPlayer);
   const [sort, setSort] = useState<SortKey>("ca");
   const [dir, setDir] = useState<1 | -1>(-1);
-  const [selected, setSelected] = useState<GPlayer | null>(null);
   const [view, setView] = useState<"all" | "best" | "young">("all");
 
   const squad = useMemo(() => squadOf(career, career.clubId), [career]);
@@ -114,60 +113,57 @@ export default function Squad() {
                 {head("name", "Player")}
                 {head("age", "Age", "w-12 text-right")}
                 {head("ca", "CA", "w-14")}
-                {head("pa", "PA", "w-12")}
+                {head("pa", "PA", "hidden w-12 md:table-cell")}
                 {head("fitness", "Fit", "w-16")}
-                <th className="w-24">Morale</th>
+                <th className="hidden w-20 lg:table-cell">Morale</th>
                 <th className="w-20">Form</th>
-                {head("apps", "Apps", "w-12 text-right")}
-                {head("goals", "Gls", "w-12 text-right")}
-                {head("value", "Value", "w-24 text-right")}
-                {head("wage", "Wage", "w-24 text-right")}
-                {head("contract", "Exp", "w-12 text-right")}
+                {head("apps", "Apps", "hidden w-12 text-right lg:table-cell")}
+                {head("goals", "Gls", "hidden w-12 text-right lg:table-cell")}
+                {head("value", "Value", "hidden w-24 text-right xl:table-cell")}
+                {head("wage", "Wage", "hidden w-24 text-right xl:table-cell")}
+                {head("contract", "Exp", "hidden w-12 text-right md:table-cell")}
               </tr>
             </thead>
             <tbody>
               {rows.map((p) => {
                 const mor = moraleLabel(p.morale);
                 return (
-                  <tr key={p.id} className="row-hover cursor-pointer" onClick={() => setSelected(p)}>
+                  <tr key={p.id} className="row-hover cursor-pointer" onClick={() => viewPlayer(p.id)}>
                     <td className="num text-[11px] font-semibold text-[#8a9a96]">{p.pos}</td>
                     <td>
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-[#eaf2ef]">{p.name}</span>
+                        <span className="whitespace-nowrap font-medium text-[#eaf2ef]">{p.name}</span>
                         {p.injury > 0 && <span className="rounded bg-[#3d1a1a] px-1 text-[9px] text-[#fca5a5]">INJ {p.injury}w</span>}
                         {p.alt.length > 0 && <span className="text-[9px] text-[#5d6d69]">{p.alt.join("/")}</span>}
                       </div>
                     </td>
                     <td className="num text-right text-[#a2b1ad]">{p.age}</td>
                     <td><CaBadge ca={p.ca} size={24} /></td>
-                    <td className="num text-[12px] text-[#7f918d]">{p.pa}</td>
+                    <td className="num hidden text-[12px] text-[#7f918d] md:table-cell">{p.pa}</td>
                     <td>
                       <div className="flex items-center gap-1.5">
                         <span className="num w-6 text-[11px] text-[#a2b1ad]">{Math.round(p.fitness)}</span>
-                        <span className="h-[4px] w-8 overflow-hidden rounded bg-[#1a2523]">
-                          <span
-                            className="block h-full"
-                            style={{ width: `${p.fitness}%`, background: p.fitness > 80 ? "#34d399" : p.fitness > 60 ? "#facc15" : "#f87171" }}
-                          />
+                        <span className="w-8">
+                          <Bar value={p.fitness} height={4} color={p.fitness > 80 ? "#3ddc97" : p.fitness > 60 ? "#f5b757" : "#f2708a"} />
                         </span>
                       </div>
                     </td>
-                    <td>
-                      <span className="text-[11px]" style={{ color: mor.color }}>{mor.label}</span>
+                    <td className="hidden lg:table-cell">
+                      <span className="whitespace-nowrap text-[11px]" style={{ color: mor.color }}>{mor.label}</span>
                     </td>
                     <td>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-[4px] w-12 overflow-hidden rounded bg-[#1a2523]">
-                          <span className="block h-full" style={{ width: `${p.form}%`, background: p.form > 66 ? "#34d399" : p.form > 40 ? "#facc15" : "#f87171" }} />
+                        <span className="w-12">
+                          <Bar value={p.form} height={4} color={p.form > 66 ? "#3ddc97" : p.form > 40 ? "#f5b757" : "#f2708a"} />
                         </span>
                         <span className="num text-[10px] text-[#7f918d]">{Math.round(p.form)}</span>
                       </span>
                     </td>
-                    <td className="num text-right text-[#a2b1ad]">{p.stats.apps}</td>
-                    <td className="num text-right text-[#a2b1ad]">{p.stats.goals}</td>
-                    <td className="num text-right text-[#a2b1ad]">{money(p.value)}</td>
-                    <td className="num text-right text-[#a2b1ad]">{money(p.wage)}</td>
-                    <td className="num text-right text-[#7f918d]">{p.contract}</td>
+                    <td className="num hidden text-right text-[#a2b1ad] lg:table-cell">{p.stats.apps}</td>
+                    <td className="num hidden text-right text-[#a2b1ad] lg:table-cell">{p.stats.goals}</td>
+                    <td className="num hidden text-right text-[#a2b1ad] xl:table-cell">{money(p.value)}</td>
+                    <td className="num hidden text-right text-[#a2b1ad] xl:table-cell">{money(p.wage)}</td>
+                    <td className="num hidden text-right text-[#7f918d] md:table-cell">{p.contract}</td>
                   </tr>
                 );
               })}
@@ -176,7 +172,6 @@ export default function Squad() {
         </div>
       </Panel>
 
-      {selected && <PlayerModal career={career} player={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }

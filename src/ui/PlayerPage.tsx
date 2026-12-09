@@ -1,0 +1,269 @@
+import { useEffect, useState } from "react";
+import { useGame } from "../game/store";
+import { Bar, Crest, Pill, Ring } from "./components";
+import { Icon } from "./icons";
+import Radar from "./Radar";
+import { A, ATTR_LABELS } from "../game/formations";
+import { caColor, money, moraleLabel } from "../game/core";
+import { askingPrice, wageDemand } from "../game/season";
+
+export default function PlayerPage() {
+  const career = useGame((s) => s.career)!;
+  const playerId = useGame((s) => s.playerId);
+  const close = useGame((s) => s.closePlayer);
+  const bid = useGame((s) => s.bid);
+  const toggleShortlist = useGame((s) => s.toggleShortlist);
+
+  const player = playerId ? career.players[playerId] : null;
+  const [fee, setFee] = useState(0);
+  const [wage, setWage] = useState(0);
+  const [years, setYears] = useState(3);
+
+  useEffect(() => {
+    if (!player) return;
+    setFee(Math.round(askingPrice(player) / 100_000) * 100_000);
+    setWage(wageDemand(player));
+    setYears(3);
+  }, [playerId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+
+  if (!player) return null;
+  const club = player.clubId ? career.clubs[player.clubId] : undefined;
+  const mine = player.clubId === career.clubId;
+  const starred = (career.shortlist ?? []).includes(player.id);
+  const mor = moraleLabel(player.morale);
+  const avg = player.stats.apps ? (player.stats.ratingSum / player.stats.apps / 100).toFixed(2) : "—";
+
+  const groups =
+    player.line === "GK"
+      ? [
+          { name: "Goalkeeping", idx: [A.gkReflex, A.gkHandle, A.gkDive, A.gkPos, A.gkKick] },
+          { name: "Physical", idx: [A.pace, A.acceleration, A.stamina, A.composure, A.reactions] },
+        ]
+      : [
+          { name: "Attacking", idx: [A.finishing, A.shooting, A.longShots, A.crossing] },
+          { name: "Technical", idx: [A.shortPass, A.vision, A.control, A.dribbling, A.agility] },
+          { name: "Defending", idx: [A.defending, A.tackling, A.strength] },
+          { name: "Physical", idx: [A.pace, A.acceleration, A.stamina, A.composure, A.reactions] },
+        ];
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#050608]/85 backdrop-blur-md" onClick={close}>
+      <div
+        className="fade-up mx-auto my-4 w-full max-w-5xl overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#0b0e11] shadow-[0_40px_120px_-40px_rgba(0,0,0,1)] sm:my-8"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="relative overflow-hidden border-b border-white/[0.06] p-5">
+          <div
+            className="pointer-events-none absolute -right-20 -top-28 h-64 w-64 rounded-full opacity-25 blur-3xl"
+            style={{ background: club?.colors[0] ?? "#3ddc97" }}
+          />
+          <div className="relative flex flex-wrap items-start gap-4">
+            <div
+              className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl border text-2xl font-black"
+              style={{ borderColor: `${caColor(player.ca)}55`, color: caColor(player.ca), background: `${caColor(player.ca)}12` }}
+            >
+              {player.ca}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h1 className="display text-[24px] font-bold leading-tight text-white">{player.name}</h1>
+                {starred && <Icon name="starFilled" size={14} className="text-[#f5b757]" />}
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-[#8b96a3]">
+                <Pill tone="mint">{player.pos}</Pill>
+                {player.alt.slice(0, 3).map((p) => (
+                  <span key={p} className="rounded-md bg-white/[0.05] px-1.5 py-[1px]">{p}</span>
+                ))}
+                <span className="text-[#4c5661]">|</span>
+                <span>{player.age} yrs</span>
+                <span>·</span>
+                <span>{player.nat}</span>
+                <span>·</span>
+                <span>{player.foot === "R" ? "Right foot" : "Left foot"}</span>
+              </div>
+              <div className="mt-2.5 flex items-center gap-2 text-[12.5px]">
+                <Crest club={club} size={20} />
+                <span className="text-[#dbe3ea]">{club?.name ?? "Free agent"}</span>
+                {player.injury > 0 && <Pill tone="bad">Injured {player.injury}w</Pill>}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => toggleShortlist(player.id)}
+                className={`btn ${starred ? "btn-primary" : "btn-ghost"} !px-2.5`}
+                title="Shortlist"
+              >
+                <Icon name={starred ? "starFilled" : "star"} size={13} />
+              </button>
+              <button onClick={close} className="btn btn-quiet">
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div className="grid gap-5 p-5 lg:grid-cols-[1fr_300px]">
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
+              <div className="panel-flat flex items-center justify-center p-4">
+                <Radar player={player} size={230} />
+              </div>
+              <div className="panel-flat p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="label">Condition</span>
+                  <span className="num text-[10.5px] text-[#7c8794]">PA {player.pa}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                  <Meter label="Fitness" value={player.fitness} />
+                  <Meter label="Morale" value={player.morale} color={mor.color} hint={mor.label} />
+                  <Meter label="Form" value={player.form} />
+                  <Meter label="Contract" value={Math.min(100, Math.max(0, (player.contract - career.season) * 25))} hint={`${player.contract}`} />
+                </div>
+                <div className="mt-3 grid grid-cols-4 gap-2 border-t border-white/[0.06] pt-3">
+                  <Small label="Apps" value={`${player.stats.apps}`} />
+                  <Small label="Goals" value={`${player.stats.goals}`} />
+                  <Small label="Assists" value={`${player.stats.assists}`} />
+                  <Small label="Rating" value={avg} />
+                </div>
+              </div>
+            </div>
+
+            <div className="panel-flat p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="label">Attributes</span>
+                <span className="text-[10px] text-[#5c6672]">Real ratings from the FC database</span>
+              </div>
+              <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                {groups.map((g) => (
+                  <div key={g.name}>
+                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#5c6672]">{g.name}</div>
+                    {g.idx.map((i) => (
+                      <div key={`${g.name}-${i}`} className="flex items-center gap-2 py-[2px]">
+                        <span className="w-[74px] shrink-0 truncate text-[11px] text-[#93a0ad]">
+                          {ATTR_LABELS.find(([idx]) => idx === i)?.[1] ?? g.name}
+                        </span>
+                        <span className="num w-5 text-right text-[11px] font-medium" style={{ color: caColor(player.a[i] ?? 60) }}>
+                          {player.a[i] ?? 60}
+                        </span>
+                        <Bar value={player.a[i] ?? 60} color={caColor(player.a[i] ?? 60)} height={4} />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {player.traits.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {player.traits.map((t) => (
+                  <span key={t} className="rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[10.5px] text-[#9aa6b3]">
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <aside className="space-y-3">
+            <div className="panel-flat p-3">
+              <div className="label mb-2">Value</div>
+              <div className="flex items-end justify-between">
+                <div>
+                  <div className="num text-[20px] font-bold text-white">{money(player.value)}</div>
+                  <div className="text-[10.5px] text-[#7c8794]">{money(player.wage)} per year</div>
+                </div>
+                <Ring value={Math.min(100, (player.ca / 99) * 100)} size={46} label="CA" />
+              </div>
+            </div>
+
+            {!mine && player.clubId ? (
+              <div className="panel-flat p-3">
+                <div className="label mb-2">Make an offer</div>
+                <Field label="Transfer fee" value={fee} onChange={setFee} step={100000} />
+                <Field label="Wage per year" value={wage} onChange={setWage} step={10000} />
+                <Field label="Contract years" value={years} onChange={(v) => setYears(Math.max(1, Math.min(5, v)))} step={1} />
+                <div className="mb-2 space-y-0.5 text-[10.5px] text-[#6b7683]">
+                  <div>Asking price about {money(askingPrice(player))}</div>
+                  <div>Wage demand about {money(wageDemand(player))}</div>
+                </div>
+                <button className="btn btn-primary w-full" onClick={() => bid(player.id, fee, wage, years)}>
+                  Submit offer
+                </button>
+              </div>
+            ) : (
+              <div className="panel-flat p-3 text-[11.5px] leading-5 text-[#8b96a3]">
+                This is your player. Open Tactics to pick him in the eleven, or keep him in the squad rotation.
+              </div>
+            )}
+
+            <div className="panel-flat p-3">
+              <div className="label mb-2">Quick facts</div>
+              <Fact label="Potential" value={`${player.pa}`} />
+              <Fact label="Position" value={`${player.pos}${player.alt.length ? ` / ${player.alt.join(" / ")}` : ""}`} />
+              <Fact label="Nationality" value={player.nat} />
+              <Fact label="Contract until" value={`${player.contract}`} />
+              <Fact label="On shortlist" value={starred ? "Yes" : "No"} />
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Meter({ label, value, color, hint }: { label: string; value: number; color?: string; hint?: string }) {
+  return (
+    <div>
+      <div className="mb-0.5 flex justify-between text-[10.5px]">
+        <span className="text-[#7c8794]">{label}</span>
+        <span className="num" style={{ color: color ?? "#dbe3ea" }}>{hint ?? Math.round(value)}</span>
+      </div>
+      <Bar value={value} color={color} height={4} />
+    </div>
+  );
+}
+
+function Small({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="text-[9.5px] uppercase tracking-wider text-[#6b7683]">{label}</div>
+      <div className="num text-[13px] font-semibold text-white">{value}</div>
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between py-[3px] text-[11.5px]">
+      <span className="text-[#7c8794]">{label}</span>
+      <span className="num truncate pl-2 text-[#dbe3ea]">{value}</span>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  step,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  step: number;
+}) {
+  return (
+    <div className="mb-2">
+      <label className="label mb-1 block">{label}</label>
+      <input type="number" value={value} step={step} onChange={(e) => onChange(Number(e.target.value))} className="w-full" />
+    </div>
+  );
+}

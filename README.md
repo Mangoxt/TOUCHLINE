@@ -15,6 +15,9 @@ ratings. Play matches on an animated 2D pitch. Buy and sell players.
 - Live 2D match view: 22 players and the ball on a top-down pitch, with 1x / 2x / 4x speed and commentary.
 - Transfer market: search every player, bids, counter offers, incoming bids, budgets, contracts.
 - Training and development: young players improve, older players decline, injuries and morale.
+- Overview dashboard: next fixture, board confidence, form, top performers, inbox.
+- Player pages with a six-axis radar chart and the full real attribute set.
+- Shortlist, quick search (⌘K / Ctrl+K), keyboard shortcuts (Space = continue).
 - Saves in the browser (IndexedDB). No account, no server.
 
 ## Run it

@@ -119,16 +119,16 @@ export default function Pitch2D(props: PitchProps) {
           ctx.stroke();
         }
         ctx.beginPath();
-        ctx.arc(px, py, 6.2, 0, Math.PI * 2);
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
         ctx.fillStyle = d.color;
         ctx.fill();
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = luminance(d.color) < 0.28 ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.55)";
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = "rgba(0,0,0,0.5)";
         ctx.stroke();
-        // small direction notch
+        // inner highlight
         ctx.beginPath();
-        ctx.arc(px, py, 2.4, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(0,0,0,0.35)";
+        ctx.arc(px - 1.4, py - 1.6, 2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,255,255,0.35)";
         ctx.fill();
       });
 
@@ -167,7 +167,7 @@ export default function Pitch2D(props: PitchProps) {
 
 /** Mix very dark club colours toward white so the dots stay visible on the pitch. */
 function readable(hex: string) {
-  if (luminance(hex) >= 0.3) return hex;
+  if (luminance(hex) >= 0.2) return hex;
   const n = parseInt(hex.replace("#", ""), 16);
   const mix = (c: number) => Math.round(c + (255 - c) * 0.55);
   const r = mix((n >> 16) & 255);

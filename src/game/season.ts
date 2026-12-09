@@ -33,6 +33,9 @@ export function lastSeasonDate(career: Career) {
 
 /** Advance to the user's next match. Returns the fixture to play, if any. */
 export function advanceToNextMatch(career: Career, maxDays = 400): Fixture | undefined {
+  // A fixture can already be due today; never skip it.
+  const due = userFixtureOn(career, career.date);
+  if (due) return due;
   const endDate = lastSeasonDate(career);
   for (let i = 0; i < maxDays; i++) {
     if (career.date >= endDate) {

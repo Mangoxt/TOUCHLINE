@@ -164,6 +164,7 @@ export interface Career {
   tables: Record<string, Record<string, TableRow>>;
   inbox: Message[];
   offers: Offer[];
+  shortlist: string[];
   finances: Record<string, Finance>;
   tactics: Record<string, Tactics>;
   windowOpen: boolean;

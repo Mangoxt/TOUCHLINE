@@ -1,124 +1,176 @@
 import type { ReactNode } from "react";
 import { useGame, type Screen } from "../game/store";
 import { Crest } from "./components";
-import { fmtShort, money } from "../game/core";
+import { Icon, type IconName } from "./icons";
+import { fmtShort, money, sortTable } from "../game/core";
 import { nextUserFixture } from "../game/season";
 
-const NAV: { id: Screen; label: string; icon: string }[] = [
-  { id: "inbox", label: "Inbox", icon: "✉" },
-  { id: "squad", label: "Squad", icon: "◫" },
-  { id: "tactics", label: "Tactics", icon: "◎" },
-  { id: "transfers", label: "Transfers", icon: "⇄" },
-  { id: "fixtures", label: "Fixtures", icon: "▤" },
-  { id: "table", label: "League", icon: "≡" },
-  { id: "club", label: "Club", icon: "⚑" },
+const NAV: { id: Screen; label: string; icon: IconName }[] = [
+  { id: "home", label: "Overview", icon: "home" },
+  { id: "inbox", label: "Inbox", icon: "inbox" },
+  { id: "squad", label: "Squad", icon: "squad" },
+  { id: "tactics", label: "Tactics", icon: "tactics" },
+  { id: "transfers", label: "Transfers", icon: "transfers" },
+  { id: "fixtures", label: "Fixtures", icon: "fixtures" },
+  { id: "table", label: "League", icon: "table" },
+  { id: "club", label: "Club", icon: "club" },
 ];
 
+const TITLES: Partial<Record<Screen, string>> = {
+  home: "Overview",
+  inbox: "Inbox",
+  squad: "Squad",
+  tactics: "Tactics",
+  transfers: "Transfers",
+  fixtures: "Fixtures",
+  table: "League",
+  club: "Club",
+  match: "Match day",
+  season: "Season review",
+};
+
 export default function Shell({ children }: { children: ReactNode }) {
-  const { career, screen, go, continueGame, toast, clearToast } = useGame();
+  const career = useGame((s) => s.career);
+  const screen = useGame((s) => s.screen);
+  const go = useGame((s) => s.go);
+  const continueGame = useGame((s) => s.continueGame);
+  const openPalette = useGame((s) => s.togglePalette);
   if (!career) return null;
+
   const club = career.clubs[career.clubId];
   const league = career.leagues[career.leagueId];
   const next = nextUserFixture(career);
   const unread = career.inbox.filter((m) => !m.read).length;
   const fin = career.finances[career.clubId];
+  const table = sortTable(Object.values(career.tables[career.leagueId] ?? {}));
+  const pos = table.findIndex((r) => r.clubId === career.clubId) + 1;
 
   return (
-    <div className="flex min-h-screen bg-[#070b0a]">
-      <aside className="sticky top-0 flex h-screen w-[196px] shrink-0 flex-col border-r border-[#1a2523] bg-[#0a100f]">
-        <div className="flex items-center gap-2 px-4 py-4">
-          <div className="grid h-7 w-7 place-items-center rounded-md bg-[#34d399] text-xs font-black text-[#04120c]">T</div>
-          <div className="text-[13px] font-bold tracking-wide text-white">
-            TOUCH<span className="text-[#34d399]">LINE</span>
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 flex-col border-r border-white/[0.06] bg-[#080a0c]/80 backdrop-blur-xl md:flex">
+        <div className="flex items-center gap-2.5 px-5 pb-3 pt-5">
+          <div className="grid h-8 w-8 place-items-center rounded-[10px] bg-gradient-to-br from-[#4be7a6] to-[#19a973] text-[13px] font-black text-[#04140d] shadow-[0_8px_20px_-8px_rgba(61,220,151,0.9)]">
+            T
+          </div>
+          <div className="display text-[14px] font-extrabold tracking-tight text-white">
+            TOUCH<span className="text-[#3ddc97]">LINE</span>
           </div>
         </div>
 
-        <div className="mx-3 mb-3 rounded-xl border border-[#1e2a28] bg-[#0f1615] p-2.5">
-          <div className="flex items-center gap-2">
-            <Crest club={club} size={30} />
-            <div className="min-w-0">
-              <div className="truncate text-[12px] font-semibold text-[#eaf2ef]">{club.name}</div>
-              <div className="truncate text-[10px] text-[#7f918d]">{league?.name}</div>
+        <div className="mx-3 mb-4 rounded-[14px] border border-white/[0.06] bg-white/[0.025] p-3">
+          <div className="flex items-center gap-2.5">
+            <Crest club={club} size={34} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[12.5px] font-semibold text-white">{club.name}</div>
+              <div className="truncate text-[10.5px] text-[#7c8794]">
+                {league?.name} {pos > 0 ? `· ${pos}.` : ""}
+              </div>
+            </div>
+          </div>
+          <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <div className="rounded-lg bg-black/25 px-2 py-1.5">
+              <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">Budget</div>
+              <div className="num text-[11.5px] font-semibold text-[#dbe3ea]">{money(fin?.transferBudget ?? 0)}</div>
+            </div>
+            <div className="rounded-lg bg-black/25 px-2 py-1.5">
+              <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">Balance</div>
+              <div className="num text-[11.5px] font-semibold text-[#dbe3ea]">{money(fin?.balance ?? 0)}</div>
             </div>
           </div>
         </div>
 
-        <nav className="flex-1 px-2">
-          {NAV.map((n) => (
-            <button
-              key={n.id}
-              onClick={() => go(n.id)}
-              className={`mb-0.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition ${
-                screen === n.id ? "bg-[#14302a] font-semibold text-[#6ee7b7]" : "text-[#a2b1ad] hover:bg-[#131c1a]"
-              }`}
-            >
-              <span className="w-3 text-center text-[11px] opacity-70">{n.icon}</span>
-              <span className="flex-1">{n.label}</span>
-              {n.id === "inbox" && unread > 0 && (
-                <span className="num rounded-full bg-[#34d399] px-1.5 text-[10px] font-bold text-[#04120c]">{unread}</span>
-              )}
-            </button>
-          ))}
+        <nav className="flex-1 px-2.5">
+          {NAV.map((n) => {
+            const active = screen === n.id;
+            return (
+              <button
+                key={n.id}
+                onClick={() => go(n.id)}
+                className={`group relative mb-0.5 flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[12.5px] transition ${
+                  active ? "bg-white/[0.07] font-semibold text-white" : "text-[#93a0ad] hover:bg-white/[0.04] hover:text-[#dbe3ea]"
+                }`}
+              >
+                {active && <span className="absolute left-0 top-1/2 h-4 w-[2px] -translate-y-1/2 rounded-r bg-[#3ddc97]" />}
+                <Icon name={n.icon} size={15} className={active ? "text-[#3ddc97]" : "text-[#6b7683] group-hover:text-[#a7b4c1]"} />
+                <span className="flex-1">{n.label}</span>
+                {n.id === "inbox" && unread > 0 && (
+                  <span className="num rounded-full bg-[#3ddc97] px-1.5 text-[9.5px] font-bold text-[#04140d]">{unread}</span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
-        <div className="border-t border-[#1a2523] px-3 py-3 text-[11px] text-[#7f918d]">
-          <div className="flex justify-between">
-            <span>Budget</span>
-            <span className="num text-[#d7e2df]">{money(fin?.transferBudget ?? 0)}</span>
-          </div>
-          <div className="mt-1 flex justify-between">
-            <span>Balance</span>
-            <span className="num text-[#d7e2df]">{money(fin?.balance ?? 0)}</span>
+        <div className="px-3 pb-4">
+          <button
+            onClick={openPalette}
+            className="flex w-full items-center gap-2 rounded-[10px] border border-white/[0.07] bg-white/[0.02] px-2.5 py-2 text-[11.5px] text-[#7c8794] transition hover:border-white/[0.14] hover:text-[#dbe3ea]"
+          >
+            <Icon name="search" size={13} />
+            <span className="flex-1 text-left">Quick search</span>
+            <span className="rounded border border-white/10 px-1 text-[9px]">⌘K</span>
+          </button>
+          <div className="mt-3 flex items-center gap-2 px-1">
+            <div className="grid h-7 w-7 place-items-center rounded-full bg-white/[0.06] text-[10px] font-semibold text-[#a7b4c1]">
+              {career.manager.slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <div className="truncate text-[11.5px] font-medium text-[#dbe3ea]">{career.manager}</div>
+              <div className="text-[9.5px] text-[#6b7683]">Manager</div>
+            </div>
           </div>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-4 border-b border-[#1a2523] bg-[#080d0c]/95 px-5 py-3 backdrop-blur">
-          <div className="min-w-0">
-            <div className="label">Today</div>
-            <div className="num text-[13px] font-semibold text-white">{fmtShort(career.date)} · {career.season}/{(career.season + 1) % 100}</div>
+        <header className="glass sticky top-0 z-30 flex flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6">
+          <div className="hidden items-center gap-2 md:flex">
+            <span className="display text-[14px] font-semibold text-white">{TITLES[screen] ?? ""}</span>
+            <span className="text-[#3a434d]">/</span>
+            <span className="num text-[11.5px] text-[#7c8794]">
+              {fmtShort(career.date)} · {career.season}/{(career.season + 1) % 100}
+            </span>
           </div>
 
-          <div className="mx-2 h-8 w-px bg-[#1e2a28]" />
+          <div className="md:hidden">
+            <Crest club={club} size={24} />
+          </div>
 
-          {next ? (
-            <div className="flex min-w-0 items-center gap-2 text-[12px] text-[#a2b1ad]">
-              <span className="label">Next</span>
-              <Crest club={career.clubs[next.home]} size={20} />
-              <span className="truncate text-[#e6ecea]">{career.clubs[next.home].name}</span>
-              <span className="text-[#5d6d69]">v</span>
-              <Crest club={career.clubs[next.away]} size={20} />
-              <span className="truncate text-[#e6ecea]">{career.clubs[next.away].name}</span>
-              <span className="num ml-1 text-[11px] text-[#7f918d]">{fmtShort(next.date)}</span>
+          {next && (
+            <div className="ml-1 hidden items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.03] px-3 py-1.5 lg:flex">
+              <span className="label !text-[9px] !tracking-[0.1em]">Next</span>
+              <Crest club={career.clubs[next.home]} size={16} />
+              <span className="text-[11.5px] text-[#dbe3ea]">{career.clubs[next.home].name}</span>
+              <span className="text-[10px] text-[#4c5661]">vs</span>
+              <Crest club={career.clubs[next.away]} size={16} />
+              <span className="text-[11.5px] text-[#dbe3ea]">{career.clubs[next.away].name}</span>
+              <span className="num ml-1 text-[10.5px] text-[#7c8794]">{fmtShort(next.date)}</span>
             </div>
-          ) : (
-            <div className="text-[12px] text-[#7f918d]">No more matches this season</div>
           )}
 
           <div className="ml-auto flex items-center gap-2">
-            {!career.windowOpen && <span className="rounded-md bg-[#1a2321] px-2 py-1 text-[10px] text-[#8a9a96]">Window closed</span>}
-            {career.windowOpen && <span className="rounded-md bg-[#12332a] px-2 py-1 text-[10px] text-[#6ee7b7]">Window open</span>}
+            <span
+              className={`hidden rounded-full border px-2.5 py-1 text-[10px] font-semibold sm:block ${
+                career.windowOpen
+                  ? "border-[#1c5442] bg-[#12332a] text-[#6ee7b7]"
+                  : "border-white/10 bg-white/[0.03] text-[#7c8794]"
+              }`}
+            >
+              {career.windowOpen ? "Window open" : "Window closed"}
+            </span>
+            <button className="btn btn-ghost !px-2.5" onClick={openPalette} title="Search (⌘K)">
+              <Icon name="search" size={14} />
+            </button>
             {screen !== "match" && (
               <button className="btn btn-primary" onClick={continueGame}>
-                Continue <span className="text-[10px] opacity-70">▶▶</span>
+                Continue
+                <Icon name="skip" size={11} />
               </button>
             )}
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 px-5 py-5">{children}</main>
-
-        {toast && (
-          <div className="fixed bottom-6 right-6 z-50 fade-up">
-            <div className="panel flex items-center gap-3 px-4 py-3 text-[13px] text-[#e6ecea]">
-              <span>{toast}</span>
-              <button className="text-[#7f918d] hover:text-white" onClick={clearToast}>
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
+        <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-4 sm:px-6 sm:py-5">{children}</main>
       </div>
     </div>
   );

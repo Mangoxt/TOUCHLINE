@@ -3,15 +3,16 @@ import { useGame } from "../game/store";
 import { Panel, CaBadge, Crest, Pill } from "./components";
 import { caColor, money } from "../game/core";
 import { askingPrice, wageDemand } from "../game/season";
-import PlayerModal from "./PlayerModal";
-import type { GPlayer, Line } from "../types";
+import { Icon } from "./icons";
+import type { Line } from "../types";
 
 export default function Transfers() {
   const career = useGame((s) => s.career)!;
   const bid = useGame((s) => s.bid);
   const acceptCounterOffer = useGame((s) => s.acceptCounterOffer);
   const answerOffer = useGame((s) => s.answerOffer);
-  const [tab, setTab] = useState<"market" | "offers">("market");
+  const viewPlayer = useGame((s) => s.viewPlayer);
+  const [tab, setTab] = useState<"market" | "shortlist" | "offers">("market");
   const [q, setQ] = useState("");
   const [line, setLine] = useState<Line | "ALL">("ALL");
   const [leagueId, setLeagueId] = useState("ALL");
@@ -20,14 +21,13 @@ export default function Transfers() {
   const [maxAge, setMaxAge] = useState(34);
   const [listedOnly, setListedOnly] = useState(false);
   const [limit, setLimit] = useState(40);
-  const [selected, setSelected] = useState<GPlayer | null>(null);
 
   const budget = career.finances[career.clubId].transferBudget;
 
   const results = useMemo(() => {
     const needle = q.trim().toLowerCase();
     const feeCap = maxFee ? Number(maxFee) : Infinity;
-    const out: GPlayer[] = [];
+    const out: typeof career.players[string][] = [];
     for (const p of Object.values(career.players)) {
       if (!p.clubId || p.clubId === career.clubId) continue;
       if (line !== "ALL" && p.line !== line) continue;
@@ -49,15 +49,19 @@ export default function Transfers() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex gap-1 rounded-xl border border-[#1e2a28] bg-[#0e1514] p-1">
-          {(["market", "offers"] as const).map((x) => (
+          {(["market", "shortlist", "offers"] as const).map((x) => (
             <button
               key={x}
               onClick={() => setTab(x)}
-              className={`rounded-lg px-3 py-1.5 text-[12px] capitalize ${
-                tab === x ? "bg-[#16302a] font-semibold text-[#6ee7b7]" : "text-[#8a9a96] hover:text-white"
+              className={`rounded-lg px-3 py-1.5 text-[12px] capitalize transition ${
+                tab === x ? "bg-white/[0.07] font-semibold text-white" : "text-[#8a9a96] hover:text-white"
               }`}
             >
-              {x === "market" ? "Transfer market" : `Offers (${incoming.length + counters.length})`}
+              {x === "market"
+                ? "Transfer market"
+                : x === "shortlist"
+                  ? `Shortlist (${(career.shortlist ?? []).length})`
+                  : `Offers (${incoming.length + counters.length})`}
             </button>
           ))}
         </div>
@@ -153,7 +157,7 @@ export default function Transfers() {
                     const club = career.clubs[p.clubId!];
                     const ask = askingPrice(p);
                     return (
-                      <tr key={p.id} className="row-hover cursor-pointer" onClick={() => setSelected(p)}>
+                      <tr key={p.id} className="row-hover cursor-pointer" onClick={() => viewPlayer(p.id)}>
                         <td className="num text-[11px] font-semibold text-[#8a9a96]">{p.pos}</td>
                         <td className="font-medium text-[#eaf2ef]">
                           {p.name}
@@ -197,6 +201,40 @@ export default function Transfers() {
             )}
           </Panel>
         </>
+      ) : tab === "shortlist" ? (
+        <Panel title="Shortlist">
+          {(career.shortlist ?? []).length === 0 ? (
+            <div className="px-4 py-8 text-center text-[12px] text-[#6b7683]">
+              Your shortlist is empty. Open a player and press the star to track him.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.04]">
+              {(career.shortlist ?? []).map((id) => {
+                const p = career.players[id];
+                if (!p) return null;
+                const club = p.clubId ? career.clubs[p.clubId] : undefined;
+                return (
+                  <button
+                    key={id}
+                    onClick={() => viewPlayer(id)}
+                    className="row-hover flex w-full items-center gap-3 px-4 py-2.5 text-left"
+                  >
+                    <Crest club={club} size={22} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px] text-[#e8edf2]">{p.name}</span>
+                      <span className="block truncate text-[10.5px] text-[#7c8794]">
+                        {p.pos} · {club?.name ?? "Free agent"} · {p.age} yrs
+                      </span>
+                    </span>
+                    <span className="num text-[11px] text-[#93a0ad]">{money(askingPrice(p))}</span>
+                    <CaBadge ca={p.ca} size={24} />
+                    <Icon name="starFilled" size={13} className="text-[#f5b757]" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Panel>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel title={`Bids for your players (${incoming.length})`}>
@@ -246,7 +284,6 @@ export default function Transfers() {
         </div>
       )}
 
-      {selected && <PlayerModal career={career} player={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }

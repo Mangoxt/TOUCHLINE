@@ -79,6 +79,7 @@ export function newCareer(world: World, clubId: string, manager: string): Career
     tables,
     inbox: [],
     offers: [],
+    shortlist: [],
     finances,
     tactics: {},
     windowOpen: true,

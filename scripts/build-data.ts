@@ -120,6 +120,69 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
+/** Real kit colours for well known clubs. Unknown clubs get a stable palette colour. */
+const CLUB_COLORS: Record<string, [string, string]> = {
+  Arsenal: ["#EF0107", "#FFFFFF"],
+  "Aston Villa": ["#670E36", "#95BFE5"],
+  "AFC Bournemouth": ["#DA291C", "#000000"],
+  Brentford: ["#E30613", "#FFFFFF"],
+  Brighton: ["#0057B8", "#FFFFFF"],
+  Chelsea: ["#034694", "#FFFFFF"],
+  "Coventry City": ["#78D0F3", "#0B0B0B"],
+  "Crystal Palace": ["#1B458F", "#C4122E"],
+  Everton: ["#003399", "#FFFFFF"],
+  Fulham: ["#FFFFFF", "#000000"],
+  "Hull City": ["#F5A12D", "#000000"],
+  Ipswich: ["#3A64A3", "#FFFFFF"],
+  "Leeds United": ["#FFFFFF", "#1D428A"],
+  Liverpool: ["#C8102E", "#00B2A9"],
+  "Man City": ["#6CABDD", "#1C2C5B"],
+  "Man Utd": ["#DA291C", "#FBE122"],
+  "Newcastle Utd": ["#241F20", "#FFFFFF"],
+  "Nott'm Forest": ["#DD0000", "#FFFFFF"],
+  Sunderland: ["#EB172B", "#FFFFFF"],
+  Spurs: ["#FFFFFF", "#132257"],
+  "Real Madrid": ["#FFFFFF", "#FEBE10"],
+  Barcelona: ["#A50044", "#004D98"],
+  "Atlético Madrid": ["#CB3524", "#272E61"],
+  "Athletic Club": ["#EE2523", "#FFFFFF"],
+  "Real Sociedad": ["#0067B1", "#FFFFFF"],
+  Sevilla: ["#D50000", "#FFFFFF"],
+  "Real Betis": ["#00954C", "#FFFFFF"],
+  Valencia: ["#FFFFFF", "#F7A600"],
+  Villarreal: ["#FFE667", "#005187"],
+  Juventus: ["#000000", "#FFFFFF"],
+  Inter: ["#0068A8", "#000000"],
+  "AC Milan": ["#FB090B", "#000000"],
+  Napoli: ["#12A0D7", "#FFFFFF"],
+  Roma: ["#8E1F2F", "#F0BC42"],
+  Lazio: ["#87D8F7", "#FFFFFF"],
+  Atalanta: ["#1E71B8", "#000000"],
+  Fiorentina: ["#4B2A85", "#FFFFFF"],
+  "FC Bayern München": ["#DC052D", "#0066B2"],
+  "Borussia Dortmund": ["#FDE100", "#000000"],
+  "Bayer 04 Leverkusen": ["#E32221", "#000000"],
+  "RB Leipzig": ["#DD0741", "#001F47"],
+  "Eintracht Frankfurt": ["#E1000F", "#000000"],
+  "VfB Stuttgart": ["#FFFFFF", "#E32219"],
+  "Paris Saint-Germain": ["#004170", "#DA291C"],
+  "Olympique de Marseille": ["#2FAEE0", "#FFFFFF"],
+  "AS Monaco": ["#E63312", "#FFFFFF"],
+  "Olympique Lyonnais": ["#FFFFFF", "#DA001A"],
+  "LOSC Lille": ["#E01E13", "#FFFFFF"],
+  Ajax: ["#D2122E", "#FFFFFF"],
+  PSV: ["#EE2223", "#FFFFFF"],
+  Feyenoord: ["#FFFFFF", "#CC0000"],
+  "SL Benfica": ["#E30613", "#FFFFFF"],
+  "FC Porto": ["#00428C", "#FFFFFF"],
+  "Sporting CP": ["#008057", "#FFFFFF"],
+  Galatasaray: ["#A90432", "#FDB912"],
+  Fenerbahçe: ["#FFED00", "#00285E"],
+  Beşiktaş: ["#000000", "#FFFFFF"],
+  "Club Brugge": ["#1B3D6D", "#000000"],
+  Anderlecht: ["#5C2E91", "#FFFFFF"],
+};
+
 const usedClubIds = new Set<string>();
 
 for (const lg of LEAGUES) {
@@ -212,11 +275,13 @@ function potentialOf(ovr: number, age: number) {
 }
 
 function pickColor(seed: string, which: number) {
+  const real = CLUB_COLORS[seed];
+  if (real) return real[which];
   const palette = [
-    ["#c8102e", "#ffffff"], ["#034694", "#ffffff"], ["#6cabdd", "#1c2c5b"], ["#da291c", "#fbe122"],
-    ["#132257", "#ffffff"], ["#ef0107", "#063672"], ["#241f20", "#ffffff"], ["#7a263a", "#1bb1e7"],
-    ["#00a650", "#ffffff"], ["#fdb913", "#034694"], ["#a0001c", "#ffffff"], ["#1d1d1b", "#e30613"],
-    ["#0057b8", "#ffffff"], ["#e30613", "#ffffff"], ["#0b1d3a", "#c8a24a"], ["#5a2d81", "#ffffff"],
+    ["#d8192f", "#ffffff"], ["#0b57c4", "#ffffff"], ["#57a8e0", "#16305e"], ["#e0301e", "#f6c93e"],
+    ["#2a3f8f", "#ffffff"], ["#ef3038", "#1b3f94"], ["#7b2436", "#39b8e8"], ["#12a05c", "#ffffff"],
+    ["#f0b429", "#143c8c"], ["#b3123c", "#ffffff"], ["#4a4f57", "#e33342"], ["#1a76c9", "#ffffff"],
+    ["#d81e2c", "#1a1a1a"], ["#c9a227", "#1b2740"], ["#6d3fa8", "#ffffff"], ["#0f8f7d", "#f3d250"],
   ];
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;

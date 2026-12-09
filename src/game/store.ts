@@ -7,6 +7,7 @@ import { clearCareer, loadCareer, saveCareer } from "./storage";
 import { autoLineup } from "./core";
 
 export type Screen =
+  | "home"
   | "inbox"
   | "squad"
   | "tactics"
@@ -26,6 +27,12 @@ interface GameState {
   live: MatchResult | null;
   liveFixture: Fixture | null;
   toast: string | null;
+  paletteOpen: boolean;
+  playerId: string | null;
+  togglePalette: () => void;
+  viewPlayer: (id: string) => void;
+  closePlayer: () => void;
+  toggleShortlist: (id: string) => void;
   init: () => Promise<void>;
   startCareer: (clubId: string, manager: string) => void;
   go: (s: Screen) => void;
@@ -51,7 +58,8 @@ function persist(career: Career) {
   saveTimer = setTimeout(() => void saveCareer(career), 400);
 }
 
-export const useGame = create<GameState>((set, get) => ({
+const createGameStore = () =>
+  create<GameState>((set, get) => ({
   world: null,
   career: null,
   loading: true,
@@ -59,6 +67,8 @@ export const useGame = create<GameState>((set, get) => ({
   live: null,
   liveFixture: null,
   toast: null,
+  paletteOpen: false,
+  playerId: null,
 
   init: async () => {
     try {
@@ -72,7 +82,7 @@ export const useGame = create<GameState>((set, get) => ({
       } catch {
         saved = null;
       }
-      set({ world, career: saved, loading: false, screen: saved ? "inbox" : "start" });
+      set({ world, career: saved, loading: false, screen: saved ? "home" : "start" });
     } catch (err) {
       console.error("Could not load the game", err);
       set({ loading: false, world: null });
@@ -92,11 +102,27 @@ export const useGame = create<GameState>((set, get) => ({
         t.bench = bench;
       }
     }
-    set({ career, screen: "inbox", live: null, liveFixture: null });
+    set({ career, screen: "home", live: null, liveFixture: null });
     persist(career);
   },
 
-  go: (screen) => set({ screen }),
+  go: (screen) => set({ screen, playerId: null, paletteOpen: false }),
+
+  togglePalette: () => set((s) => ({ paletteOpen: !s.paletteOpen })),
+
+  viewPlayer: (id) => set({ playerId: id }),
+
+  closePlayer: () => set({ playerId: null }),
+
+  toggleShortlist: (id) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    const list = next.shortlist ?? [];
+    next.shortlist = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+    set({ career: next });
+    persist(next);
+  },
 
   setCareer: (career) => {
     set({ career });
@@ -106,6 +132,10 @@ export const useGame = create<GameState>((set, get) => ({
   continueGame: () => {
     const career = get().career;
     if (!career) return;
+    if (get().live) {
+      set({ screen: "match" });
+      return;
+    }
     const next = structuredClone(career);
     const fx = advanceToNextMatch(next);
     if (next.seasonOver) {
@@ -146,10 +176,15 @@ export const useGame = create<GameState>((set, get) => ({
   endMatch: () => {
     const { career, live } = get();
     if (!career || !live) return;
-    const next = structuredClone(career);
-    finishMatch(next, live);
-    set({ career: next, live: null, liveFixture: null, screen: "inbox" });
-    persist(next);
+    try {
+      const next = structuredClone(career);
+      finishMatch(next, live);
+      set({ career: next, live: null, liveFixture: null, screen: "home" });
+      persist(next);
+    } catch (err) {
+      console.error("endMatch failed", err);
+      set({ toast: "Could not finish the match: " + String(err) });
+    }
   },
 
   setTactics: (t) => {
@@ -228,3 +263,7 @@ export const useGame = create<GameState>((set, get) => ({
 
   clearToast: () => set({ toast: null }),
 }));
+
+/** Keep one store across Vite hot updates in development. */
+const holder = globalThis as unknown as { __touchlineStore?: ReturnType<typeof createGameStore> };
+export const useGame = (holder.__touchlineStore ??= createGameStore());
