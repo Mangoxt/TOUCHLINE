@@ -1,0 +1,205 @@
+export interface WorldPlayer {
+  id: string;
+  name: string;
+  clubId: string;
+  pos: string;
+  line: Line;
+  alt: string[];
+  nat: string;
+  age: number;
+  foot: "L" | "R";
+  ovr: number;
+  pa: number;
+  value: number;
+  wage: number;
+  a: number[];
+  traits: string[];
+}
+
+export interface WorldClub {
+  id: string;
+  name: string;
+  leagueId: string;
+  reputation: number;
+  stadium: string;
+  colors: [string, string];
+}
+
+export interface WorldLeague {
+  id: string;
+  name: string;
+  country: string;
+  tier: number;
+  reputation: number;
+  clubIds: string[];
+}
+
+export interface World {
+  generatedAt: string;
+  leagues: WorldLeague[];
+  clubs: WorldClub[];
+  players: WorldPlayer[];
+}
+
+export type Line = "GK" | "DEF" | "MID" | "ATT";
+
+export interface PlayerStats {
+  apps: number;
+  goals: number;
+  assists: number;
+  ratingSum: number;
+}
+
+export interface GPlayer {
+  id: string;
+  clubId: string | null;
+  name: string;
+  pos: string;
+  line: Line;
+  alt: string[];
+  nat: string;
+  age: number;
+  foot: "L" | "R";
+  ca: number;
+  pa: number;
+  a: number[];
+  value: number;
+  wage: number;
+  contract: number;
+  fitness: number;
+  morale: number;
+  form: number;
+  injury: number;
+  stats: PlayerStats;
+  traits: string[];
+  listed: boolean;
+}
+
+export interface GClub {
+  id: string;
+  name: string;
+  leagueId: string;
+  reputation: number;
+  stadium: string;
+  colors: [string, string];
+}
+
+export interface TableRow {
+  clubId: string;
+  pl: number;
+  w: number;
+  d: number;
+  l: number;
+  gf: number;
+  ga: number;
+  pts: number;
+  form: ("W" | "D" | "L")[];
+}
+
+export interface Fixture {
+  id: string;
+  leagueId: string;
+  round: number;
+  date: string;
+  home: string;
+  away: string;
+  played: boolean;
+  hg: number;
+  ag: number;
+}
+
+export interface Tactics {
+  formation: string;
+  mentality: number;
+  pressing: number;
+  tempo: number;
+  width: number;
+  line: number;
+  lineup: string[];
+  bench: string[];
+}
+
+export interface Message {
+  id: string;
+  date: string;
+  from: string;
+  subject: string;
+  body: string;
+  read: boolean;
+  tone: "info" | "good" | "bad" | "board";
+}
+
+export interface Offer {
+  id: string;
+  playerId: string;
+  fromClubId: string;
+  toClubId: string;
+  fee: number;
+  wage: number;
+  years: number;
+  date: string;
+  status: "pending" | "accepted" | "rejected" | "counter";
+  counterFee?: number;
+  incoming: boolean;
+}
+
+export interface Finance {
+  balance: number;
+  transferBudget: number;
+  wageBudget: number;
+}
+
+export interface Career {
+  version: number;
+  manager: string;
+  clubId: string;
+  leagueId: string;
+  season: number;
+  date: string;
+  players: Record<string, GPlayer>;
+  squads: Record<string, string[]>;
+  clubs: Record<string, GClub>;
+  leagues: Record<string, WorldLeague>;
+  fixtures: Fixture[];
+  tables: Record<string, Record<string, TableRow>>;
+  inbox: Message[];
+  offers: Offer[];
+  finances: Record<string, Finance>;
+  tactics: Record<string, Tactics>;
+  windowOpen: boolean;
+  lastMatchId: string | null;
+  boardTarget: string;
+  boardConfidence: number;
+  seasonOver: boolean;
+}
+
+export interface MatchEvent {
+  min: number;
+  type: "kickoff" | "half" | "full" | "goal" | "shot" | "miss" | "save" | "card" | "sub" | "injury" | "info";
+  side: 0 | 1;
+  playerId?: string;
+  text: string;
+  score: [number, number];
+}
+
+export interface TeamMatchStats {
+  possession: number;
+  shots: number;
+  onTarget: number;
+  chances: number;
+  xg: number;
+  corners: number;
+  fouls: number;
+  cards: number;
+}
+
+export interface MatchResult {
+  fixtureId: string;
+  home: string;
+  away: string;
+  hg: number;
+  ag: number;
+  events: MatchEvent[];
+  stats: [TeamMatchStats, TeamMatchStats];
+  scorers: { playerId: string; side: 0 | 1; min: number }[];
+}
