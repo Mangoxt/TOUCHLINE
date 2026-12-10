@@ -2,6 +2,7 @@ import type { Career, Fixture, GPlayer, MatchEvent, MatchResult, TeamMatchStats 
 import { applyResult, condition, roleRating, teamStrength } from "./core";
 import { formationById } from "./formations";
 import { hashSeed, makeRng, weighted, type Rng } from "./rng";
+import { keepSpecialMorale } from "./specialPlayers";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -328,11 +329,17 @@ export function commitMatch(career: Career, res: MatchResult) {
   if (t) {
     for (const id of t.lineup) {
       const p = career.players[id];
-      if (p) p.morale = clamp(p.morale + delta + (Math.random() * 4 - 2), 15, 100);
+      if (p) {
+        p.morale = clamp(p.morale + delta + (Math.random() * 4 - 2), 15, 100);
+        keepSpecialMorale(p);
+      }
     }
     for (const id of t.bench) {
       const p = career.players[id];
-      if (p) p.morale = clamp(p.morale - 1 + (Math.random() * 2 - 1), 15, 100);
+      if (p) {
+        p.morale = clamp(p.morale - 1 + (Math.random() * 2 - 1), 15, 100);
+        keepSpecialMorale(p);
+      }
     }
   }
   career.boardConfidence = clamp(career.boardConfidence + delta, 5, 100);

@@ -2,6 +2,7 @@ import type { Career, Finance, GPlayer, TableRow, World } from "../types";
 import { defaultTactics, money, marketValue, wageFor } from "./core";
 import { buildFixtures, SEASON_START } from "./calendar";
 import { makeRng, rint } from "./rng";
+import { ensureSpecialPlayer } from "./specialPlayers";
 
 export const SEASON = 2026;
 
@@ -129,6 +130,8 @@ export function newCareer(world: World, clubId: string, manager: string): Career
     const base = rep > 84 ? "4-3-3" : rep > 72 ? "4-2-3-1" : rep > 62 ? "4-4-2" : "4-4-1-1";
     career.tactics[c.id] = defaultTactics(career, c.id, base);
   }
+
+  ensureSpecialPlayer(career);
 
   return career;
 }

@@ -3,6 +3,7 @@ import { useGame } from "../game/store";
 import { Panel, CaBadge, Crest, Pill } from "./components";
 import { caColor, money } from "../game/core";
 import { askingPrice, wageDemand } from "../game/season";
+import { SPECIAL_ID, isSpecialPlayer } from "../game/specialPlayers";
 import { Icon } from "./icons";
 import type { Line } from "../types";
 
@@ -30,6 +31,7 @@ export default function Transfers() {
     const out: typeof career.players[string][] = [];
     for (const p of Object.values(career.players)) {
       if (!p.clubId || p.clubId === career.clubId) continue;
+      if (isSpecialPlayer(p.id)) continue;
       if (line !== "ALL" && p.line !== line) continue;
       if (career.clubs[p.clubId].leagueId !== leagueId && leagueId !== "ALL") continue;
       if (p.ca < minCa || p.age > maxAge) continue;
@@ -39,7 +41,12 @@ export default function Transfers() {
       out.push(p);
       if (out.length > 900) break;
     }
-    return out.sort((a, b) => b.ca - a.ca);
+    const special = career.players[SPECIAL_ID];
+    if (special && special.clubId && special.clubId !== career.clubId && (!needle || special.name.toLowerCase().includes(needle))) {
+      // He is always listed first, whatever the filters say.
+      out.unshift(special);
+    }
+    return out.sort((a, b) => Number(isSpecialPlayer(b.id)) - Number(isSpecialPlayer(a.id)) || b.ca - a.ca);
   }, [career, q, line, leagueId, maxFee, minCa, maxAge, listedOnly]);
 
   const incoming = career.offers.filter((o) => o.incoming && o.status === "pending");

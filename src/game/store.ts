@@ -16,6 +16,7 @@ import { answerPress, talkToPlayer, type TalkKind } from "./morale";
 import { simulateMatch } from "./match";
 import { clearCareer, loadCareer, saveCareer } from "./storage";
 import { autoLineup } from "./core";
+import { ensureSpecialPlayer } from "./specialPlayers";
 
 export type Screen =
   | "home"
@@ -101,6 +102,7 @@ const createGameStore = () =>
       } catch {
         saved = null;
       }
+      if (saved) ensureSpecialPlayer(saved);
       set({ world, career: saved, loading: false, screen: saved ? "home" : "start" });
     } catch (err) {
       console.error("Could not load the game", err);

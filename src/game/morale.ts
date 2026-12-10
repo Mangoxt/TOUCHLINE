@@ -1,5 +1,6 @@
 import type { Career, PressQuestion, TalkLog } from "../types";
 import { squadOf } from "./core";
+import { SPECIAL_TALK_LINES, isSpecialPlayer, keepSpecialMorale } from "./specialPlayers";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
@@ -57,6 +58,13 @@ export function talkToPlayer(career: Career, playerId: string, kind: TalkKind): 
   if (p.clubId !== career.clubId) return { message: "Bu oyuncu senin kadronda değil.", reaction: "neutral", delta: 0 };
 
   const before = p.morale;
+  if (isSpecialPlayer(p.id)) {
+    p.morale = 100;
+    const curse = pick(SPECIAL_TALK_LINES);
+    const log: TalkLog = { date: career.date, playerId: p.id, kind, message: curse, delta: 0 };
+    career.talks = [log, ...(career.talks ?? [])].slice(0, 40);
+    return { message: `${p.name}: "${curse}" (moral +0)`, reaction: "bad", delta: 0 };
+  }
   let delta = 0;
   let form = 0;
   let reaction: TalkResult["reaction"] = "neutral";
@@ -230,6 +238,7 @@ export function answerPress(career: Career, questionIndex: number, answerIndex: 
 
   for (const p of squadOf(career, career.clubId)) {
     p.morale = clamp(p.morale + a.morale, 15, 100);
+    keepSpecialMorale(p);
   }
   career.boardConfidence = clamp(career.boardConfidence + a.board, 0, 100);
   career.fans = clamp((career.fans ?? 55) + a.fans, 0, 100);

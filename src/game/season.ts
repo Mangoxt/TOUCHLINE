@@ -3,6 +3,7 @@ import { applyResult, autoLineup, marketValue, money, wageFor } from "./core";
 import { buildFixtures, SEASON_START } from "./calendar";
 import { generateYouth } from "./newCareer";
 import { buildPress } from "./morale";
+import { keepSpecialMorale } from "./specialPlayers";
 import { commitMatch, simulateDay } from "./match";
 import { hashSeed, makeRng, rint } from "./rng";
 
@@ -82,6 +83,10 @@ export function weeklyTasks(career: Career, date: string) {
   };
 
   for (const p of Object.values(career.players)) {
+    if (p.id === "p-ugur-bdhm") {
+      p.morale = 100;
+      continue;
+    }
     if (p.ban > 0) p.ban = Math.max(0, p.ban - 1);
     if (p.injury > 0) {
       p.injury = Math.max(0, p.injury - 1);
@@ -177,6 +182,7 @@ export function movePlayer(career: Career, playerId: string, toClubId: string, f
   career.squads[toClubId] = [...(career.squads[toClubId] ?? []), playerId];
   p.clubId = toClubId;
   p.morale = clamp(p.morale + 8, 20, 100);
+  keepSpecialMorale(p);
   p.listed = false;
   if (from) {
     const ft = career.tactics[from];
@@ -446,6 +452,7 @@ export function teamTalk(career: Career, kind: "motivate" | "calm" | "demand") {
     const p = career.players[id];
     if (!p) continue;
     p.morale = Math.max(15, Math.min(100, p.morale + delta - (Math.random() < 0.2 ? risk : 0)));
+    keepSpecialMorale(p);
   }
 }
 
