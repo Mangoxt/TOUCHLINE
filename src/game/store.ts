@@ -31,7 +31,8 @@ export type Screen =
   | "club"
   | "match"
   | "start"
-  | "season";
+  | "season"
+  | "retired";
 
 interface GameState {
   world: World | null;
@@ -67,6 +68,8 @@ interface GameState {
   markRead: (id: string) => void;
   setLineup: (clubId: string, formation: string) => void;
   newSeason: () => void;
+  retire: () => void;
+  unretire: () => void;
   reset: () => Promise<void>;
   clearToast: () => void;
 }
@@ -329,6 +332,24 @@ const createGameStore = () =>
     const next = structuredClone(career);
     startNewSeason(next);
     set({ career: next, screen: "inbox" });
+    persist(next);
+  },
+
+  retire: () => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    next.retired = true;
+    set({ career: next, screen: "retired", live: null, liveFixture: null });
+    persist(next);
+  },
+
+  unretire: () => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    next.retired = false;
+    set({ career: next, screen: "home" });
     persist(next);
   },
 

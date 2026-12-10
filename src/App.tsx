@@ -14,6 +14,7 @@ import LeagueTable from "./ui/LeagueTable";
 import Club from "./ui/Club";
 import MatchScreen from "./ui/MatchScreen";
 import SeasonEnd from "./ui/SeasonEnd";
+import Retired from "./ui/Retired";
 import PlayerPage from "./ui/PlayerPage";
 import CommandPalette from "./ui/CommandPalette";
 
@@ -77,6 +78,8 @@ export default function App() {
   }
 
   if (!career) return <StartScreen world={world} />;
+
+  if (screen === "retired" || career.retired) return <Retired />;
 
   if (screen === "season")
     return (

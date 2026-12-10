@@ -207,6 +207,7 @@ export interface Career {
   boardTarget: string;
   boardConfidence: number;
   seasonOver: boolean;
+  retired?: boolean;
 }
 
 export interface MatchEvent {

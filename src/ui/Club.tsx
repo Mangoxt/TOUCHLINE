@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { useGame } from "../game/store";
 import { Panel, Crest, Bar } from "./components";
 import { money, sortTable, squadOf, caColor } from "../game/core";
 
 export default function Club() {
   const career = useGame((s) => s.career)!;
+  const retire = useGame((s) => s.retire);
+  const [confirm, setConfirm] = useState(false);
   const club = career.clubs[career.clubId];
   const league = career.leagues[career.leagueId];
   const fin = career.finances[career.clubId];
@@ -102,6 +105,37 @@ export default function Club() {
           })}
         </div>
       </Panel>
+
+      <div className="panel flex flex-wrap items-center gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <div className="text-[12.5px] font-medium text-[#e8edf2]">Kariyeri bitir</div>
+          <div className="text-[11px] leading-5 text-[#7b8794]">
+            Emekli olursan kariyer burada biter. Özet ekranından geri dönebilirsin.
+          </div>
+        </div>
+        <button className="btn btn-ghost !border-[#5b2733] !text-[#fca5b5]" onClick={() => setConfirm(true)}>
+          Emekli ol
+        </button>
+      </div>
+
+      {confirm && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => setConfirm(false)}>
+          <div className="pop-in panel w-full max-w-sm p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="text-[14px] font-semibold text-white">Emekli olmak istiyor musun?</div>
+            <p className="mt-1.5 text-[11.5px] leading-5 text-[#8b96a3]">
+              Kariyer biter ve kariyer özeti açılır. Kaydın silinmez; özet ekranından geri dönebilirsin.
+            </p>
+            <div className="mt-4 flex gap-2">
+              <button className="btn btn-primary flex-1" onClick={() => retire()}>
+                Evet, emekli ol
+              </button>
+              <button className="btn btn-ghost" onClick={() => setConfirm(false)}>
+                Vazgeç
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
