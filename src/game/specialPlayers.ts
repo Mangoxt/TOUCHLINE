@@ -54,18 +54,31 @@ export function makeSpecialPlayer(clubId: string, season: number): GPlayer {
   };
 }
 
-/** Put him in a weak club that is not yours, if he is not in the save yet. */
-export function ensureSpecialPlayer(career: Career) {
-  const existing = career.players[SPECIAL_ID];
-  if (existing) {
-    existing.morale = 100;
-    return;
-  }
+/** The club Uğur plays for. It is the weakest club of the Turkish league, renamed to Sikspor. */
+export function hostClub(career: Career) {
   const others = Object.values(career.clubs).filter((c) => c.id !== career.clubId);
-  if (others.length === 0) return;
+  if (others.length === 0) return undefined;
   const turkish = others.filter((c) => c.leagueId === "tur1");
   const pool = turkish.length > 0 ? turkish : others;
   const host = [...pool].sort((a, b) => a.reputation - b.reputation)[0];
+  host.name = "Sikspor";
+  return host;
+}
+
+/** Put him in Sikspor, if he is not in the save yet. */
+export function ensureSpecialPlayer(career: Career) {
+  const host = hostClub(career);
+  if (!host) return;
+  const existing = career.players[SPECIAL_ID];
+  if (existing) {
+    existing.morale = 100;
+    if (existing.clubId && existing.clubId !== career.clubId && existing.clubId !== host.id) {
+      career.squads[existing.clubId] = (career.squads[existing.clubId] ?? []).filter((id) => id !== SPECIAL_ID);
+      (career.squads[host.id] ??= []).push(SPECIAL_ID);
+      existing.clubId = host.id;
+    }
+    return;
+  }
   career.players[SPECIAL_ID] = makeSpecialPlayer(host.id, career.season);
   (career.squads[host.id] ??= []).push(SPECIAL_ID);
 }
