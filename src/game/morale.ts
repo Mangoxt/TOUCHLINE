@@ -1,6 +1,7 @@
 import type { Career, PressQuestion, TalkLog } from "../types";
 import { squadOf } from "./core";
 import { SPECIAL_TALK_LINES, isSpecialPlayer, keepSpecialMorale } from "./specialPlayers";
+import { coachLine, playerReply } from "./talkLines";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const pick = <T,>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
@@ -14,39 +15,13 @@ export const TALK_OPTIONS: { kind: TalkKind; label: string; hint: string }[] = [
   { kind: "warn", label: "Sert uyar", hint: "Performansı eleştir. Formu artar, morali düşer." },
 ];
 
-const PRAISE_LINES = [
-  "Hocam sağ olun, bu sözler beni motive etti.",
-  "Bunu duymak güzel. Daha fazlasını yapacağım.",
-  "Takım için her şeyi yaparım, teşekkürler hocam.",
-];
-const ENCOURAGE_LINES = [
-  "Bana güvendiğiniz için sağ olun hocam.",
-  "Rahatladım. Saha içinde elimden geleni yapacağım.",
-  "Bu konuşma bana iyi geldi hocam.",
-];
-const DEMAND_LINES = [
-  "Anladım hocam, üzerine koyacağım.",
-  "Haklısınız, benden daha fazlasını göreceksiniz.",
-  "Bunu kanıtlamak için sabırsızlanıyorum.",
-];
-const DEMAND_BAD = [
-  "Bana bu kadar yüklenmeniz adil değil hocam.",
-  "Her maç eleştiriliyorum, moralim bozuluyor.",
-  "Kendimi baskı altında hissediyorum.",
-];
-const WARN_LINES = [
-  "Eleştirinizi anlıyorum, saha içinde cevap vereceğim.",
-  "Haklısınız hocam, daha sert oynayacağım.",
-  "Bunu hafta sonu göstereceğim.",
-];
-const WARN_BAD = [
-  "Bana böyle konuşmanız güvenimi sarstı hocam.",
-  "Takımdan ayrılmayı ciddi ciddi düşünüyorum.",
-  "Bu konuşma beni gerçekten kırdı.",
-];
-
 export interface TalkResult {
+  /** One line for the toast and the log. */
   message: string;
+  /** What the player says, in his own words. */
+  quote: string;
+  /** What you say to him. */
+  said: string;
   reaction: "good" | "neutral" | "bad";
   delta: number;
 }
@@ -54,8 +29,11 @@ export interface TalkResult {
 /** One-to-one talk with a player. Changes morale, sometimes form. */
 export function talkToPlayer(career: Career, playerId: string, kind: TalkKind): TalkResult {
   const p = career.players[playerId];
-  if (!p) return { message: "Oyuncu bulunamadı.", reaction: "neutral", delta: 0 };
-  if (p.clubId !== career.clubId) return { message: "Bu oyuncu senin kadronda değil.", reaction: "neutral", delta: 0 };
+  const said = coachLine(kind);
+  if (!p)
+    return { message: "Oyuncu bulunamadı.", quote: "", said, reaction: "neutral", delta: 0 };
+  if (p.clubId !== career.clubId)
+    return { message: "Bu oyuncu senin kadronda değil.", quote: "", said, reaction: "neutral", delta: 0 };
 
   const before = p.morale;
   if (isSpecialPlayer(p.id)) {
@@ -63,24 +41,21 @@ export function talkToPlayer(career: Career, playerId: string, kind: TalkKind): 
     const curse = pick(SPECIAL_TALK_LINES);
     const log: TalkLog = { date: career.date, playerId: p.id, kind, message: curse, delta: 0 };
     career.talks = [log, ...(career.talks ?? [])].slice(0, 40);
-    return { message: `${p.name}: "${curse}" (moral +0)`, reaction: "bad", delta: 0 };
+    return { message: `${p.name}: "${curse}" (moral +0)`, quote: curse, said, reaction: "bad", delta: 0 };
   }
   let delta = 0;
   let form = 0;
   let reaction: TalkResult["reaction"] = "neutral";
-  let quote = "";
 
   switch (kind) {
     case "praise": {
       delta = p.morale < 70 ? 7 : p.morale < 88 ? 4 : 1;
-      quote = pick(PRAISE_LINES);
       reaction = "good";
       break;
     }
     case "encourage": {
       delta = p.morale < 50 ? 8 : 4;
       form = 2;
-      quote = pick(ENCOURAGE_LINES);
       reaction = "good";
       break;
     }
@@ -88,11 +63,9 @@ export function talkToPlayer(career: Career, playerId: string, kind: TalkKind): 
       if (p.morale >= 55 || p.age >= 27) {
         delta = 3;
         form = 4;
-        quote = pick(DEMAND_LINES);
         reaction = "good";
       } else {
         delta = -5;
-        quote = pick(DEMAND_BAD);
         reaction = "bad";
       }
       break;
@@ -100,17 +73,17 @@ export function talkToPlayer(career: Career, playerId: string, kind: TalkKind): 
     case "warn": {
       if (p.morale < 45 && Math.random() < 0.5) {
         delta = -9;
-        quote = pick(WARN_BAD);
         reaction = "bad";
       } else {
         delta = -3;
         form = 5;
-        quote = pick(WARN_LINES);
         reaction = "neutral";
       }
       break;
     }
   }
+
+  const quote = playerReply(career, p, kind, reaction);
 
   p.morale = clamp(before + delta, 15, 100);
   p.form = clamp(p.form + form, 10, 100);
@@ -124,7 +97,13 @@ export function talkToPlayer(career: Career, playerId: string, kind: TalkKind): 
   };
   career.talks = [log, ...(career.talks ?? [])].slice(0, 40);
 
-  return { message: `${p.name}: "${quote}" (moral ${delta >= 0 ? "+" : ""}${delta})`, reaction, delta };
+  return {
+    message: `${p.name}: "${quote}" (moral ${delta >= 0 ? "+" : ""}${delta})`,
+    quote,
+    said,
+    reaction,
+    delta,
+  };
 }
 
 function lastResult(career: Career) {

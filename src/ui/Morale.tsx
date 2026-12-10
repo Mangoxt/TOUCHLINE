@@ -4,6 +4,7 @@ import { Bar, Crest, Panel, Pill, Ring } from "./components";
 import { Icon } from "./icons";
 import { caColor, moraleLabel, squadOf } from "../game/core";
 import { TALK_OPTIONS, type TalkKind } from "../game/morale";
+import { teamTalkReply } from "../game/talkLines";
 
 export default function Morale() {
   const career = useGame((s) => s.career)!;
@@ -13,7 +14,14 @@ export default function Morale() {
   const viewPlayer = useGame((s) => s.viewPlayer);
 
   const [selected, setSelected] = useState<string | null>(null);
-  const [reaction, setReaction] = useState<{ text: string; tone: "good" | "neutral" | "bad" } | null>(null);
+  const [talk, setTalk] = useState<{
+    name: string;
+    said: string;
+    quote: string;
+    delta: number;
+    kind: TalkKind;
+    tone: "good" | "neutral" | "bad";
+  } | null>(null);
   const [tab, setTab] = useState<"squad" | "press">("squad");
 
   const squad = useMemo(() => squadOf(career, career.clubId), [career]);
@@ -29,15 +37,29 @@ export default function Morale() {
   const handleTalk = (kind: TalkKind) => {
     if (!selected) return;
     const p = career.players[selected];
-    talkTo(selected, kind);
-    const opt = TALK_OPTIONS.find((o) => o.kind === kind)!;
-    // A short, honest preview of the effect; the toast carries the player's own words.
-    const delta = kind === "praise" ? "+4…7" : kind === "encourage" ? "+4…8" : kind === "demand" ? "+3 / -5" : "-3…-9";
-    setReaction({
-      text: `${p?.name} ile "${opt.label}" konuşması yapıldı. Moral etkisi yaklaşık ${delta}. Oyuncunun cevabını üstteki bildirimde görebilirsin.`,
-      tone: kind === "warn" ? "bad" : "good",
-    });
+    const res = talkTo(selected, kind);
+    if (!res) return;
+    setTalk({ name: p?.name ?? "Oyuncu", said: res.said, quote: res.quote, delta: res.delta, kind, tone: res.reaction });
     setSelected(null);
+  };
+
+  const handleTeamTalk = (kind: "motivate" | "calm" | "demand") => {
+    teamMoraleTalk(kind);
+    const reply = teamTalkReply(career, kind);
+    if (!reply) return;
+    setTalk({
+      name: reply.name,
+      said:
+        kind === "motivate"
+          ? "Bugün sizinle gurur duymak istiyorum. Her topa basın, hep birlikte."
+          : kind === "calm"
+            ? "Sakin olun. Panik yok, oyunu biz kuruyoruz."
+            : "Bu takım daha fazlasını verebilir. Bugün hesap vereceğiz.",
+      quote: reply.quote,
+      delta: 0,
+      kind: kind === "demand" ? "demand" : kind === "calm" ? "encourage" : "praise",
+      tone: "good",
+    });
   };
 
   return (
@@ -61,13 +83,13 @@ export default function Morale() {
           </div>
 
           <div className="relative mt-4 flex flex-wrap gap-2">
-            <button className="btn btn-ghost !py-1.5 text-[11.5px]" onClick={() => teamMoraleTalk("motivate")}>
+            <button className="btn btn-ghost !py-1.5 text-[11.5px]" onClick={() => handleTeamTalk("motivate")}>
               <Icon name="heart" size={12} /> Moral ver
             </button>
-            <button className="btn btn-ghost !py-1.5 text-[11.5px]" onClick={() => teamMoraleTalk("calm")}>
+            <button className="btn btn-ghost !py-1.5 text-[11.5px]" onClick={() => handleTeamTalk("calm")}>
               <Icon name="check" size={12} /> Sakin
             </button>
-            <button className="btn btn-ghost !py-1.5 text-[11.5px]" onClick={() => teamMoraleTalk("demand")}>
+            <button className="btn btn-ghost !py-1.5 text-[11.5px]" onClick={() => handleTeamTalk("demand")}>
               <Icon name="ball" size={12} /> Baskı kur
             </button>
           </div>
@@ -107,9 +129,13 @@ export default function Morale() {
             Basın toplantısı{press.pending.length ? ` (${press.pending.length})` : ""}
           </button>
         </div>
-        {reaction && (
-          <div className={`pop-in ml-auto max-w-[520px] rounded-[12px] border px-3 py-1.5 text-[11px] leading-4 ${reaction.tone === "good" ? "border-[#1c5442] bg-[#102b23] text-[#a7f3d0]" : "border-[#5b2733] bg-[#2a1418] text-[#fca5b5]"}`}>
-            {reaction.text}
+        {talk && (
+          <div
+            className={`pop-in ml-auto max-w-[520px] rounded-[12px] border px-3 py-1.5 text-[11px] leading-4 ${
+              talk.tone === "bad" ? "border-[#5b2733] bg-[#2a1418] text-[#fca5b5]" : "border-[#1c5442] bg-[#102b23] text-[#a7f3d0]"
+            }`}
+          >
+            <span className="font-semibold">{talk.name}:</span> "{talk.quote}"
           </div>
         )}
       </div>
@@ -287,6 +313,60 @@ export default function Morale() {
             </div>
             <button className="btn btn-quiet mt-2 w-full" onClick={() => setSelected(null)}>
               Vazgeç
+            </button>
+          </div>
+        </div>
+      )}
+
+      {talk && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => setTalk(null)}>
+          <div className="pop-in panel w-full max-w-lg p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#2c3745] to-[#1a2129] text-[11px] font-semibold text-[#c6d1dc] ring-1 ring-white/10">
+                {career.manager.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[12.5px] font-semibold text-white">Konuşma</div>
+                <div className="text-[10.5px] text-[#7c8794]">
+                  {career.manager} · {talk.name}
+                </div>
+              </div>
+              <button className="btn btn-quiet !px-2" onClick={() => setTalk(null)}>
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              <div className="ml-auto max-w-[85%] rounded-[14px] rounded-br-[4px] border border-[#1c5442] bg-[#12332a] px-3.5 py-2.5">
+                <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#6ee7b7]">Sen · {TALK_OPTIONS.find((o) => o.kind === talk.kind)?.label}</div>
+                <div className="mt-0.5 text-[12.5px] leading-5 text-[#d7f7e9]">"{talk.said}"</div>
+              </div>
+
+              <div className="flex items-end gap-2">
+                <Crest club={career.clubs[career.clubId]} size={26} />
+                <div className="max-w-[85%] rounded-[14px] rounded-bl-[4px] border border-white/[0.08] bg-white/[0.035] px-3.5 py-2.5">
+                  <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#8b96a3]">{talk.name}</div>
+                  <div className="mt-0.5 text-[12.5px] leading-5 text-[#eef3f7]">"{talk.quote}"</div>
+                </div>
+              </div>
+            </div>
+
+            {talk.delta !== 0 && (
+              <div
+                className={`mt-3.5 flex items-center gap-2 rounded-[11px] border px-3 py-2 text-[11px] ${
+                  talk.delta > 0 ? "border-[#1c5442] bg-[#102b23] text-[#a7f3d0]" : "border-[#5b2733] bg-[#2a1418] text-[#fca5b5]"
+                }`}
+              >
+                <Icon name="heart" size={12} />
+                Moral {talk.delta > 0 ? `+${talk.delta}` : talk.delta}
+                <span className="text-[#7c8794]">
+                  {talk.delta > 0 ? "· Oyuncu iyi karşıladı." : "· Oyuncu bundan hoşlanmadı."}
+                </span>
+              </div>
+            )}
+
+            <button className="btn btn-primary mt-3 w-full" onClick={() => setTalk(null)}>
+              Devam
             </button>
           </div>
         </div>

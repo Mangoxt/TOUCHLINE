@@ -12,7 +12,7 @@ import {
   teamTalk,
 } from "./season";
 import type { TrainingFocus } from "../types";
-import { answerPress, talkToPlayer, type TalkKind } from "./morale";
+import { answerPress, talkToPlayer, type TalkKind, type TalkResult } from "./morale";
 import { simulateMatch } from "./match";
 import { clearCareer, loadCareer, saveCareer } from "./storage";
 import { autoLineup } from "./core";
@@ -51,7 +51,7 @@ interface GameState {
   setTraining: (focus: TrainingFocus, intensity: 0 | 1 | 2) => void;
   renew: (playerId: string, wage: number, years: number) => void;
   talk: (kind: "motivate" | "calm" | "demand") => void;
-  talkTo: (playerId: string, kind: TalkKind) => void;
+  talkTo: (playerId: string, kind: TalkKind) => TalkResult | null;
   pressAnswer: (questionIndex: number, answerIndex: number) => void;
   teamMoraleTalk: (kind: "motivate" | "calm" | "demand") => void;
   init: () => Promise<void>;
@@ -168,11 +168,12 @@ const createGameStore = () =>
 
   talkTo: (playerId, kind) => {
     const career = get().career;
-    if (!career) return;
+    if (!career) return null;
     const next = structuredClone(career);
     const res = talkToPlayer(next, playerId, kind);
     set({ career: next, toast: res.message });
     persist(next);
+    return res;
   },
 
   pressAnswer: (questionIndex, answerIndex) => {

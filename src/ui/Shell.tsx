@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useGame, type Screen } from "../game/store";
 import { Crest } from "./components";
 import { Icon, type IconName } from "./icons";
@@ -68,6 +68,34 @@ const SUBTITLES: Partial<Record<Screen, string>> = {
 const MOBILE: NavItem[] = ["home", "squad", "tactics", "morale", "table"]
   .map((id) => ALL.find((n) => n.id === id))
   .filter(Boolean) as NavItem[];
+
+/** Short message at the bottom of the screen. Shows the player's words after a talk. */
+function ToastHost() {
+  const toast = useGame((s) => s.toast);
+  const clearToast = useGame((s) => s.clearToast);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(clearToast, 6000);
+    return () => clearTimeout(t);
+  }, [toast, clearToast]);
+
+  if (!toast) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4 md:bottom-6">
+      <div
+        key={toast}
+        className="pop-in pointer-events-auto flex max-w-[640px] items-start gap-2.5 rounded-[14px] border border-white/10 bg-[#0d1218]/95 px-4 py-2.5 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)] backdrop-blur"
+      >
+        <Icon name="bell" size={13} className="mt-0.5 shrink-0 text-[#3ddc97]" />
+        <div className="line-clamp-3 text-[11.5px] leading-5 text-[#dde5ed]">{toast}</div>
+        <button onClick={clearToast} className="shrink-0 text-[#7c8794] transition hover:text-white">
+          <Icon name="x" size={12} />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function Shell({ children }: { children: ReactNode }) {
   const career = useGame((s) => s.career);
@@ -260,6 +288,8 @@ export default function Shell({ children }: { children: ReactNode }) {
           <span>Daha</span>
         </button>
       </nav>
+
+      <ToastHost />
 
       {sheet && (
         <div className="fixed inset-0 z-50 flex items-end bg-black/70 backdrop-blur-sm md:hidden" onClick={() => setSheet(false)}>
