@@ -1,10 +1,12 @@
 import type { Career, Fixture, GPlayer, MatchEvent, MatchResult, TeamMatchStats } from "../types";
 import { applyResult, condition, roleRating, teamStrength } from "./core";
 import { formationById } from "./formations";
-import { hashSeed, makeRng, weighted, type Rng } from "./rng";
+import { hashSeed, makeRng, pick, weighted, type Rng } from "./rng";
 import { keepSpecialMorale } from "./specialPlayers";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+const fill = (tpl: string, p: string, team: string) => tpl.replace(/\{p\}/g, p).replace(/\{team\}/g, team);
 
 const GOAL_PHRASES = [
   "GOL! {p} topu ağlara gönderdi!",
@@ -17,7 +19,16 @@ const GOAL_PHRASES = [
   "GOL! {p} savunmanın arasından sıyrıldı ve tamamladı!",
   "GOL! {p} penaltı noktası gibi bir vuruş yaptı!",
   "GOL! {p} son saniyede topu çizgiden içeri soktu!",
+  "GOL! {p} çalımlarla kaleciyi geçti, boş kaleye attı!",
+  "GOL! {p} uzak direğe mükemmel bir vuruş yaptı!",
+  "GOL! {p} arka direkte bitirdi!",
+  "GOL! {p} kontratağın sonunda soğukkanlı bitirdi!",
+  "GOL! {p} çaprazdan çıkardığı şutla fileleri buldu!",
+  "GOL! {p} ikinci denemesinde topu içeri gönderdi!",
+  "GOL! {p} frikikten harika bir gol attı!",
+  "GOL! {p} iki savunmacıyı geçti ve skoru değiştirdi!",
 ];
+
 const MISS_PHRASES = [
   "{p} şutu dışarı attı.",
   "{p} üstten auta vurdu.",
@@ -28,7 +39,14 @@ const MISS_PHRASES = [
   "{p} şutunda top savunmaya çarptı.",
   "{p} kaleciyi geçti, top yandan auta gitti!",
   "{p} ofsayt bayrağına takıldı.",
+  "{p} çok yükseğe vurdu, tribünler üzüldü.",
+  "{p} ayak dışıyla denedi, top auta gitti.",
+  "{p} topu kontrol edemedi, fırsat kaçtı.",
+  "{p} ters ayakla vurdu, topu dengeleyemedi.",
+  "{p} vuruşunu fazla açtı, auta.",
+  "{p} yan ağları buldu.",
 ];
+
 const SAVE_PHRASES = [
   "Muhteşem kurtarış! Kaleci {p}'nin şutunu çıkardı.",
   "{p} şutunu çekti, kaleci uçtu.",
@@ -38,7 +56,14 @@ const SAVE_PHRASES = [
   "Kaleci {p}'nin kafa vuruşunu çizgiden çıkardı!",
   "{p} bir kez daha denedi, kaleci güvenli.",
   "Savunma son anda {p}'nin önüne girdi.",
+  "Kaleci {p}'nin yakın mesafe şutunu blokladı!",
+  "{p} çaprazdan vurdu, kaleci ayaklarıyla çıkardı.",
+  "Kaleci {p}'nin vuruşunu iki hamlede kontrol etti.",
+  "{p} sert vurdu, kaleci yumruklayarak uzaklaştırdı.",
+  "Büyük kurtarış! Kaleci {p}'nin şutunu filelerden çekti.",
+  "{p} boş gibi görünen pozisyonda kaleciye takıldı.",
 ];
+
 const AMBIENT_PHRASES = [
   "{team} topu kontrol ediyor, oyun orta sahada sıkıştı.",
   "{p} kanattan hızla ilerliyor.",
@@ -48,10 +73,67 @@ const AMBIENT_PHRASES = [
   "{p} ara pası denedi, savunma kesti.",
   "{p} tempoyu düşürüyor, takımı nefes alıyor.",
   "{team} kanatları kullanmaya başladı.",
-  "{p} korneri kullanacak.",
   "{p} topu kazanmak için mücadele ediyor.",
   "{team} savunmayı öne çıkardı.",
   "{p} orta açtı, kaleci topu aldı.",
+  "{team} pas trafiğini artırdı.",
+  "{p} rakibine baskı kurdu, top kazanıldı.",
+  "{team} oyunu sağ kanada taşıdı.",
+  "{p} geriye çıktı, topu saklıyor.",
+  "{team} yüksek baskıyı deniyor.",
+  "{p} uzaktan denedi, top kalecide.",
+  "{team} kontratak hazırlıyor.",
+  "{p} topuk pasıyla arkadaşını buldu.",
+  "{p} faul yaptı, oyun durdu.",
+  "{team} tempo yükseltti.",
+  "{p} hızlı düşünüp topu ileri taşıdı.",
+];
+
+const CORNER_PHRASES = [
+  "{team} korner kazanacak. {p} topun başında.",
+  "Korner! {p} ortayı yapacak.",
+  "{team} köşe vuruşu kazandı.",
+  "{p} köşeye gidiyor, ceza sahası karışık.",
+  "Kornerden {team} umutlanıyor.",
+  "{p} korneri kullanacak, herkes hazır.",
+  "{team} bir korner daha kazandı.",
+  "Korner! Savunma topu uzaklaştırmalı.",
+];
+
+const OFFSIDE_PHRASES = [
+  "{p} ofsaytta kaldı, bayrak kalktı.",
+  "Ofsayt! {p} erken çıktı.",
+  "{p} ofsayt tuzağına düştü.",
+  "{team} atağı ofsaytla kesildi.",
+  "Yardımcı hakem {p} için bayrağı kaldırdı.",
+  "{p} çizgide ofsaytta yakalandı.",
+];
+
+const WOODWORK_PHRASES = [
+  "Direk! {p} çok yaklaştı!",
+  "Üst direk! {p} inanamıyor!",
+  "{p} direğe takıldı, top oyun alanına döndü.",
+  "Yan direk! {p} az farkla kaçırdı.",
+  "DİREK! {p}'nin şutu demirde patladı!",
+  "{p} çerçeveyi buldu, top auta gitti.",
+  "Direk sesi geldi! {p} yıkıldı.",
+  "Kale çerçevesi kurtardı! {p} çok yakındı.",
+];
+
+const PENALTY_GOAL_PHRASES = [
+  "PENALTI! {p} soğukkanlılıkla attı!",
+  "Penaltı golü! {p} köşeye yerleştirdi!",
+  "{p} penaltıyı gole çevirdi!",
+  "Penaltı! {p} kaleciyi yatırdı, boş kaleye attı!",
+  "{p} penaltı noktasından skoru değiştirdi!",
+];
+
+const PENALTY_MISS_PHRASES = [
+  "Penaltı kaçtı! {p} üstten auta vurdu!",
+  "Kaleci penaltıyı kurtardı! {p} inanamıyor!",
+  "{p} penaltıda direğe takıldı!",
+  "Penaltı! {p} çok kötü vurdu, top auta!",
+  "{p} penaltıyı kaçırdı, kaleci kahraman!",
 ];
 
 export interface SimOptions {
@@ -61,7 +143,9 @@ export interface SimOptions {
 
 /** Simulate one fixture. Returns the result; the caller decides when to commit it. */
 export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}): MatchResult {
-  const rng = makeRng(opts.seed ?? hashSeed(fx.id + career.season));
+  const seed = opts.seed ?? hashSeed(fx.id + career.season);
+  const rng = makeRng(seed);
+  const rateRng = makeRng((seed ^ 0x9e3779b9) >>> 0);
   const homeT = career.tactics[fx.home] ?? career.tactics[career.clubId];
   const awayT = career.tactics[fx.away] ?? career.tactics[career.clubId];
   const sH = teamStrength(career, fx.home, homeT);
@@ -81,8 +165,8 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
 
   const events: MatchEvent[] = [];
   const stats: [TeamMatchStats, TeamMatchStats] = [
-    { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0 },
-    { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0 },
+    { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0, offsides: 0 },
+    { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0, offsides: 0 },
   ];
   const scorers: MatchResult["scorers"] = [];
   let hg = 0;
@@ -100,13 +184,45 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
 
   const shootersH = outfield(homeT);
   const shootersA = outfield(awayT);
+  if (shootersH.length === 0) shootersH.push(...outfield(homeT));
+  if (shootersA.length === 0) shootersA.push(...outfield(awayT));
 
   const attWeight = (p: GPlayer) =>
     Math.max(1, (p.a[6] + p.a[1] + p.a[10]) / 3 + (p.line === "ATT" ? 30 : p.line === "MID" ? 12 : 0));
 
+  const teamName = (side: 0 | 1) => career.clubs[side === 0 ? fx.home : fx.away].name;
+
   push({ min: 0, type: "kickoff", side: 0, text: `${career.clubs[fx.home].name} maçı başlattı.` });
 
   const possessionProb = clamp(0.5 + (sH.mid - sA.mid) * 0.012, 0.32, 0.68);
+
+  /** One attack: a shot that can be a goal, a save, a woodwork hit or a miss. */
+  const attack = (side: 0 | 1, att: number, def: number, min: number) => {
+    const list = side === 0 ? shootersH : shootersA;
+    if (list.length === 0) return;
+    const shooter = weighted(rng, list, list.map(attWeight));
+    const team = teamName(side);
+    const xg = clamp(0.118 + (att - def) * 0.0032 + (rng() - 0.5) * 0.085, 0.03, 0.55);
+    stats[side].shots++;
+    stats[side].xg += xg;
+    stats[side].chances++;
+    const roll = rng();
+    if (roll < xg) {
+      if (side === 0) hg++;
+      else ag++;
+      scorers.push({ playerId: shooter.id, side, min });
+      stats[side].onTarget++;
+      push({ min, type: "goal", side, playerId: shooter.id, text: fill(pick(rng, GOAL_PHRASES), shooter.name, team) });
+    } else if (roll < xg + 0.14) {
+      stats[side].onTarget++;
+      push({ min, type: "woodwork", side, playerId: shooter.id, text: fill(pick(rng, WOODWORK_PHRASES), shooter.name, team) });
+    } else if (roll < xg + 0.52) {
+      stats[side].onTarget++;
+      push({ min, type: "save", side, playerId: shooter.id, text: fill(pick(rng, SAVE_PHRASES), shooter.name, team) });
+    } else {
+      push({ min, type: "miss", side, playerId: shooter.id, text: fill(pick(rng, MISS_PHRASES), shooter.name, team) });
+    }
+  };
 
   for (let min = 1; min <= 90; min++) {
     const homeHasBall = rng() < possessionProb;
@@ -117,87 +233,42 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     const fatigue = min > 60 ? 1 - (min - 60) * 0.0018 : 1;
 
     if (rng() < 0.19 * clamp((attH / (attH + defA)) * 2, 0.7, 1.42) * fatigue) {
-      // Home attack
-      stats[0].shots++;
-      const shooter = weighted(rng, shootersH, shootersH.map(attWeight));
-      const xg = clamp(0.118 + (attH - defA) * 0.0032 + (rng() - 0.5) * 0.085, 0.03, 0.55);
-      stats[0].xg += xg;
-      stats[0].chances++;
-      if (rng() < xg) {
-        hg++;
-        scorers.push({ playerId: shooter.id, side: 0, min });
-        stats[0].onTarget++;
-        push({
-          min,
-          type: "goal",
-          side: 0,
-          playerId: shooter.id,
-          text: GOAL_PHRASES[Math.floor(rng() * GOAL_PHRASES.length)].replace("{p}", shooter.name),
-        });
-      } else if (rng() < 0.5) {
-        stats[0].onTarget++;
-        push({
-          min,
-          type: "save",
-          side: 0,
-          playerId: shooter.id,
-          text: SAVE_PHRASES[Math.floor(rng() * SAVE_PHRASES.length)].replace("{p}", shooter.name),
-        });
-      } else {
-        push({
-          min,
-          type: "miss",
-          side: 0,
-          playerId: shooter.id,
-          text: MISS_PHRASES[Math.floor(rng() * MISS_PHRASES.length)].replace("{p}", shooter.name),
-        });
-      }
+      attack(0, attH, defA, min);
     }
 
     if (rng() < 0.172 * clamp((attA / (attA + defH)) * 2, 0.7, 1.42) * fatigue) {
-      stats[1].shots++;
-      const shooter = weighted(rng, shootersA, shootersA.map(attWeight));
-      const xg = clamp(0.108 + (attA - defH) * 0.0032 + (rng() - 0.5) * 0.085, 0.03, 0.53);
-      stats[1].xg += xg;
-      stats[1].chances++;
-      if (rng() < xg) {
-        ag++;
-        scorers.push({ playerId: shooter.id, side: 1, min });
-        stats[1].onTarget++;
-        push({
-          min,
-          type: "goal",
-          side: 1,
-          playerId: shooter.id,
-          text: GOAL_PHRASES[Math.floor(rng() * GOAL_PHRASES.length)].replace("{p}", shooter.name),
-        });
-      } else if (rng() < 0.5) {
-        stats[1].onTarget++;
-        push({
-          min,
-          type: "save",
-          side: 1,
-          playerId: shooter.id,
-          text: SAVE_PHRASES[Math.floor(rng() * SAVE_PHRASES.length)].replace("{p}", shooter.name),
-        });
-      } else {
-        push({
-          min,
-          type: "miss",
-          side: 1,
-          playerId: shooter.id,
-          text: MISS_PHRASES[Math.floor(rng() * MISS_PHRASES.length)].replace("{p}", shooter.name),
-        });
+      attack(1, attA, defH, min);
+    }
+
+    // Corners keep the pressure alive.
+    if (rng() < 0.085) {
+      const side: 0 | 1 = homeHasBall ? 0 : 1;
+      const list = side === 0 ? shootersH : shootersA;
+      if (list.length) {
+        stats[side].corners++;
+        const p = list[Math.floor(rng() * list.length)];
+        push({ min, type: "corner", side, playerId: p.id, text: fill(pick(rng, CORNER_PHRASES), p.name, teamName(side)) });
       }
     }
 
+    // Offsides.
+    if (rng() < 0.05) {
+      const side: 0 | 1 = homeHasBall ? 0 : 1;
+      const list = side === 0 ? shootersH : shootersA;
+      if (list.length) {
+        stats[side].offsides = (stats[side].offsides ?? 0) + 1;
+        const p = list[Math.floor(rng() * list.length)];
+        push({ min, type: "offside", side, playerId: p.id, text: fill(pick(rng, OFFSIDE_PHRASES), p.name, teamName(side)) });
+      }
+    }
+
+    // Fouls and cards.
     if (rng() < 0.055) {
-      const side = rng() < 0.5 ? 0 : 1;
+      const side: 0 | 1 = rng() < 0.5 ? 0 : 1;
       const list = side === 0 ? shootersH : shootersA;
       const p = list[Math.floor(rng() * list.length)];
       stats[side].fouls++;
-      if (!opts.detailed) continue;
-      if (p && rng() < 0.22) {
+      if (opts.detailed && p && rng() < 0.22) {
         stats[side].cards++;
         const red = rng() < 0.08;
         push({
@@ -211,21 +282,39 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
       }
     }
 
+    // A penalty is rare but it changes the story.
+    if (opts.detailed && rng() < 0.006) {
+      const side: 0 | 1 = rng() < 0.5 ? 0 : 1;
+      const list = side === 0 ? shootersH : shootersA;
+      if (list.length) {
+        const p = list[Math.floor(rng() * list.length)];
+        stats[side].shots++;
+        if (rng() < 0.78) {
+          if (side === 0) hg++;
+          else ag++;
+          scorers.push({ playerId: p.id, side, min });
+          stats[side].onTarget++;
+          stats[side].xg += 0.76;
+          push({ min, type: "penalty", side, playerId: p.id, text: fill(pick(rng, PENALTY_GOAL_PHRASES), p.name, teamName(side)) });
+        } else {
+          stats[side].xg += 0.76;
+          push({ min, type: "penalty", side, playerId: p.id, text: fill(pick(rng, PENALTY_MISS_PHRASES), p.name, teamName(side)) });
+        }
+      }
+    }
+
     // Ambient commentary keeps the feed alive between the big chances.
-    if (rng() < 0.4) {
-      const side = rng() < possessionProb ? 0 : 1;
+    if (rng() < 0.42) {
+      const side: 0 | 1 = rng() < possessionProb ? 0 : 1;
       const list = side === 0 ? shootersH : shootersA;
       const p = list[Math.floor(rng() * list.length)];
       if (p) {
-        const teamName = career.clubs[side === 0 ? fx.home : fx.away].name;
         push({
           min,
           type: "info",
           side,
           playerId: p.id,
-          text: AMBIENT_PHRASES[Math.floor(rng() * AMBIENT_PHRASES.length)]
-            .replace("{p}", p.name)
-            .replace("{team}", teamName),
+          text: fill(pick(rng, AMBIENT_PHRASES), p.name, teamName(side)),
         });
       }
     }
@@ -233,7 +322,13 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     if (min === 45) push({ min, type: "half", side: 0, text: `İlk yarı: ${hg}-${ag}.` });
   }
 
-  push({ min: 90, type: "full", side: 0, text: `Maç sonu: ${career.clubs[fx.home].name} ${hg}-${ag} ${career.clubs[fx.away].name}.` });
+  const addedTime = 2 + Math.floor(rng() * 4);
+  push({
+    min: 90,
+    type: "full",
+    side: 0,
+    text: `Maç sonu: ${career.clubs[fx.home].name} ${hg}-${ag} ${career.clubs[fx.away].name} (90+${addedTime}).`,
+  });
 
   const total = Math.max(1, posHome + posAway);
   stats[0].possession = Math.round((posHome / total) * 100);
@@ -241,9 +336,45 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
   stats[0].xg = Math.round(stats[0].xg * 10) / 10;
   stats[1].xg = Math.round(stats[1].xg * 10) / 10;
 
+  // Live ratings for every starter. Goals, the result and a clean sheet move them.
+  const ratingsFor = (t: typeof homeT, side: 0 | 1): Record<string, number> => {
+    const conceded = side === 0 ? ag : hg;
+    const won = side === 0 ? hg > ag : ag > hg;
+    const drew = hg === ag;
+    const goalsBy = new Map<string, number>();
+    for (const s of scorers) {
+      if (s.side !== side) continue;
+      goalsBy.set(s.playerId, (goalsBy.get(s.playerId) ?? 0) + 1);
+    }
+    const out: Record<string, number> = {};
+    for (const id of t.lineup) {
+      const p = career.players[id];
+      if (!p) continue;
+      let r = 6.25 + rateRng() * 0.85;
+      r += (goalsBy.get(id) ?? 0) * 0.85;
+      if (won) r += 0.28;
+      else if (drew) r += 0.05;
+      else r -= 0.18;
+      if (conceded === 0) r += p.line === "GK" ? 0.45 : p.line === "DEF" ? 0.28 : 0.1;
+      if (p.line === "GK" && conceded > 2) r -= 0.2;
+      out[id] = Math.round(clamp(r, 5.0, 9.7) * 10) / 10;
+    }
+    return out;
+  };
+
+  const ratings = { home: ratingsFor(homeT, 0), away: ratingsFor(awayT, 1) };
+  const pool = [
+    ...Object.entries(ratings.home).map(([id, v]) => ({ id, v, side: 0 as const })),
+    ...Object.entries(ratings.away).map(([id, v]) => ({ id, v, side: 1 as const })),
+  ];
+  pool.sort((a, b) => b.v - a.v);
+  const motm = pool[0]?.id ?? null;
+
+  const attendance = Math.round((career.clubs[fx.home].reputation * career.clubs[fx.home].reputation) / 12) * 100;
+
   events.sort((a, b) => a.min - b.min);
 
-  return { fixtureId: fx.id, home: fx.home, away: fx.away, hg, ag, events, stats, scorers };
+  return { fixtureId: fx.id, home: fx.home, away: fx.away, hg, ag, events, stats, scorers, ratings, motm, attendance, addedTime };
 }
 
 /** Fast result for other leagues: score only. */
@@ -357,7 +488,7 @@ export function commitMatch(career: Career, res: MatchResult) {
     date: career.date,
     from: "Maç Raporu",
     subject: `${home} ${res.hg}-${res.ag} ${away}`,
-    body: `${won ? "Galibiyet." : drew ? "Beraberlik." : "Yenilgi."} Topla oynama %${res.stats[0].possession}-%${res.stats[1].possession}, şut ${res.stats[0].shots}-${res.stats[1].shots}.\n\n${res.events.filter((e) => e.type === "goal").map((e) => `${e.min}' ${e.text}`).join("\n") || "Gol yok."}`,
+    body: `${won ? "Galibiyet." : drew ? "Beraberlik." : "Yenilgi."} Topla oynama %${res.stats[0].possession}-%${res.stats[1].possession}, şut ${res.stats[0].shots}-${res.stats[1].shots}.\n\n${res.events.filter((e) => e.type === "goal" || e.type === "penalty").map((e) => `${e.min}' ${e.text}`).join("\n") || "Gol yok."}`,
     read: false,
     tone: won ? "good" : drew ? "info" : "bad",
   });

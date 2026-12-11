@@ -618,8 +618,20 @@ export default function Pitch2D(props: PitchProps) {
         fh = availH;
         fw = (fh * PITCH_W) / PITCH_H;
       }
-      const ox = pad + (availW - fw) / 2;
-      const oy = pad + (availH - fh) / 2;
+      let ox = pad + (availW - fw) / 2;
+      let oy = pad + (availH - fh) / 2;
+
+      // Camera: a small zoom that follows the ball, so the action feels closer.
+      {
+        const bx = clamp(ball.x, 0, 100);
+        const by = clamp(ball.y, 0, 100);
+        const zoom = 1.045 + 0.04 * (1 - Math.min(1, Math.abs(bx - 50) / 50));
+        fw *= zoom;
+        fh *= zoom;
+        ox = (w - fw) / 2 - ((bx - 50) / 50) * fw * 0.035;
+        oy = (h - fh) / 2 - ((by - 50) / 50) * fh * 0.03;
+      }
+
       const X = (v: number) => ox + (v / 100) * fw;
       const Y = (v: number) => oy + (v / 100) * fh;
 
@@ -701,6 +713,21 @@ export default function Pitch2D(props: PitchProps) {
         ctx.beginPath();
         ctx.arc(X(gx), Y(50), 1.3, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Penalty arcs (the D) and the corner arcs.
+      ctx.beginPath();
+      ctx.arc(X(11.5), Y(50), (fw / 100) * 9.15, -0.92, 0.92);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(X(88.5), Y(50), (fw / 100) * 9.15, Math.PI - 0.92, Math.PI + 0.92);
+      ctx.stroke();
+      for (const cxx of [0, 100]) {
+        for (const cyy of [0, 100]) {
+          ctx.beginPath();
+          ctx.arc(X(cxx), Y(cyy), (fw / 100) * 1.2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
       const goalTop = Y(43.5);
       const goalH = fh * 0.13;

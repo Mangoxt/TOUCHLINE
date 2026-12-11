@@ -212,7 +212,22 @@ export interface Career {
 
 export interface MatchEvent {
   min: number;
-  type: "kickoff" | "half" | "full" | "goal" | "shot" | "miss" | "save" | "card" | "sub" | "injury" | "info";
+  type:
+    | "kickoff"
+    | "half"
+    | "full"
+    | "goal"
+    | "shot"
+    | "miss"
+    | "save"
+    | "card"
+    | "sub"
+    | "injury"
+    | "info"
+    | "corner"
+    | "offside"
+    | "woodwork"
+    | "penalty";
   side: 0 | 1;
   playerId?: string;
   red?: boolean;
@@ -229,6 +244,7 @@ export interface TeamMatchStats {
   corners: number;
   fouls: number;
   cards: number;
+  offsides?: number;
 }
 
 export interface MatchResult {
@@ -240,4 +256,11 @@ export interface MatchResult {
   events: MatchEvent[];
   stats: [TeamMatchStats, TeamMatchStats];
   scorers: { playerId: string; side: 0 | 1; min: number }[];
+  /** Live match ratings, 5.0 to 9.7, one for each starting player. */
+  ratings: { home: Record<string, number>; away: Record<string, number> };
+  /** Man of the match player id. */
+  motm: string | null;
+  /** Flavour: gate size and added time, both fixed for this fixture. */
+  attendance: number;
+  addedTime: number;
 }
