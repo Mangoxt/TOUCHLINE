@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import { formationById } from "../game/formations";
 import { fmtDate, shortName } from "../game/core";
 import type { MatchEvent } from "../types";
+import { card as cardSound, crowdRoar, fullTime, kick, netHit, post, setMuted, startCrowd, stopCrowd, unlockAudio, whistle } from "./matchAudio";
 
 type Tab = "commentary" | "stats" | "lineups" | "events";
 
@@ -19,8 +20,11 @@ function toPitch(e: MatchEvent): PitchAction {
   else if (e.type === "woodwork") type = "miss";
   else if (e.type === "corner" || e.type === "offside") type = "info";
   else if (PITCH_TYPES.has(e.type)) type = e.type as PitchAction["type"];
-  return { type, side: e.side, min: e.min };
+  return { type, side: e.side, min: e.min, red: e.red };
 }
+
+/** These minutes run at normal speed. Every other minute goes by fast. */
+const KEY_TYPES = new Set<MatchEvent["type"]>(["goal", "penalty", "save", "miss", "woodwork", "card"]);
 
 const PRIORITY: Record<MatchEvent["type"], number> = {
   goal: 100,
@@ -53,23 +57,61 @@ export default function MatchScreen() {
   const [flash, setFlash] = useState<string | null>(null);
   const [flashScore, setFlashScore] = useState<[number, number]>([0, 0]);
   const [popKey, setPopKey] = useState(0);
+  const [mute, setMute] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /** Minutes with a big moment play at real speed. The rest race past. */
+  const keyMinutes = useMemo(() => {
+    const set = new Set<number>();
+    if (!live) return set;
+    for (const e of live.events) if (KEY_TYPES.has(e.type)) set.add(e.min);
+    return set;
+  }, [live]);
+
   useEffect(() => {
-    if (!started || !playing || !live) return;
-    const id = setInterval(() => {
-      setMinute((m) => {
-        if (m >= 90) return 90;
-        const next = m + 1;
-        if (next === 45) {
-          setPlaying(false);
-          return 45;
-        }
-        return next;
-      });
-    }, 300 / speed);
-    return () => clearInterval(id);
-  }, [started, playing, speed, live]);
+    if (!started || !playing || !live || minute >= 90) return;
+    const next = minute + 1;
+    if (next === 45) {
+      setPlaying(false);
+      setMinute(45);
+      return;
+    }
+    // A big moment always gets the same calm length. Quiet minutes race by.
+    const key = keyMinutes.has(next);
+    const delay = key ? 1700 : Math.max(40, 105 / speed);
+    const id = setTimeout(() => setMinute(next), delay);
+    return () => clearTimeout(id);
+  }, [started, playing, live, minute, speed, keyMinutes]);
+
+  // Crowd noise runs for the whole match. Big minutes add their own sounds.
+  useEffect(() => {
+    if (!started) return;
+    unlockAudio();
+    startCrowd();
+    return () => stopCrowd();
+  }, [started]);
+
+  useEffect(() => {
+    if (!started || !live || mute) return;
+    const here = live.events.filter((e) => e.min === minute);
+    for (const e of here) {
+      if (e.type === "kickoff") whistle("short");
+      else if (e.type === "half") whistle("long");
+      else if (e.type === "full") fullTime();
+      else if (e.type === "goal" || e.type === "penalty") {
+        kick(1.2);
+        netHit();
+        crowdRoar(1.3);
+      } else if (e.type === "save" || e.type === "miss" || e.type === "shot") {
+        kick(0.8);
+        if (e.type === "save") crowdRoar(0.7);
+      } else if (e.type === "woodwork") {
+        kick(0.9);
+        post();
+        crowdRoar(0.6);
+      } else if (e.type === "card") cardSound();
+    }
+  }, [minute, started, live, mute]);
 
   useEffect(() => {
     if (minute !== 45 || !started) return;
@@ -294,7 +336,7 @@ export default function MatchScreen() {
 
           {flash && started && (
             <div className="pointer-events-none absolute inset-2 grid place-items-center overflow-hidden rounded-[18px] sm:inset-3">
-              <div className="goal-flash absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(12,40,30,0.82),rgba(4,10,8,0.55))]" />
+              <div className="goal-flash absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(12,40,30,0.42),rgba(4,10,8,0.12))]" />
               <div className="goal-flash relative px-6 text-center">
                 <div className="goal-word display text-[46px] font-extrabold tracking-tight text-[#b9ffe0] drop-shadow-[0_0_46px_rgba(61,220,151,0.8)] sm:text-[58px]">
                   GOL!
@@ -308,13 +350,13 @@ export default function MatchScreen() {
           )}
 
           {minute === 45 && started && (
-            <div className="absolute inset-2 grid place-items-center rounded-[18px] bg-black/55 backdrop-blur-[2px] sm:inset-3">
-              <div className="pop-in rounded-[18px] border border-white/[0.08] bg-[#0b0f12]/90 px-7 py-4 text-center shadow-2xl">
-                <div className="label">İlk yarı</div>
-                <div className="display num mt-1 text-2xl font-bold text-white">
+            <div className="pointer-events-none absolute inset-x-2 top-2 grid place-items-center sm:inset-x-3 sm:top-3">
+              <div className="pop-in flex items-center gap-3 rounded-full border border-white/10 bg-[#0b0f12]/92 px-5 py-2 shadow-2xl backdrop-blur">
+                <span className="label">İlk yarı</span>
+                <span className="display num text-lg font-bold text-white">
                   {score[0]} - {score[1]}
-                </div>
-                <div className="mt-1 text-[11px] text-[#8b96a3]">İkinci yarı birazdan başlıyor</div>
+                </span>
+                <span className="text-[10.5px] text-[#8b96a3]">İkinci yarı birazdan</span>
               </div>
             </div>
           )}
@@ -378,6 +420,18 @@ export default function MatchScreen() {
               </button>
             ))}
           </div>
+          <button
+            className="btn btn-ghost !rounded-[11px] !px-3"
+            title={mute ? "Sesi aç" : "Sesi kapat"}
+            onClick={() => {
+              const next = !mute;
+              setMute(next);
+              setMuted(next);
+              if (!next) unlockAudio();
+            }}
+          >
+            <Icon name={mute ? "x" : "bell"} size={12} />
+          </button>
           <span className="ml-1 hidden items-center gap-1.5 text-[10.5px] text-[#6b7683] sm:flex">
             <Icon name="user" size={11} />
             {live.attendance.toLocaleString("tr-TR")} seyirci

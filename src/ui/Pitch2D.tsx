@@ -5,6 +5,8 @@ export interface PitchAction {
   type: "kickoff" | "half" | "full" | "goal" | "shot" | "miss" | "save" | "card" | "sub" | "injury" | "info";
   side: 0 | 1;
   min: number;
+  /** A red card makes the referee hold up red. */
+  red?: boolean;
 }
 
 export interface PitchProps {
@@ -41,6 +43,10 @@ interface P {
   vy: number;
   trail: Vec[];
   kick: number;
+  /** Facing direction on the pitch, 1 = to the right. */
+  dir: number;
+  /** Run cycle clock. */
+  stride: number;
 }
 
 interface Seg {
@@ -54,6 +60,8 @@ interface Seg {
   to?: number;
   /** This player dribbles the ball to x,y. */
   carry?: number;
+  /** Loft of the ball on this segment, 0-1. */
+  loft?: number;
 }
 
 const PITCH_W = 105;
@@ -100,7 +108,18 @@ export default function Pitch2D(props: PitchProps) {
     let celeb = 0;
     let confetti: { x: number; y: number; vx: number; vy: number; rot: number; vr: number; life: number; color: string; w: number; h: number }[] = [];
 
+    /** The referee drifts behind the play, like a real official. */
+    const ref = { x: 50, y: 34 };
+    let cardFlash: { side: 0 | 1; red: boolean; life: number; x: number; y: number } | null = null;
+    /** Smoothed camera. zoom 1 = whole pitch. */
+    const cam = { x: 50, y: 50, zoom: 1 };
+    let camMode: "wide" | "follow" | "goal" = "wide";
+    let modeTimer = 0;
+
     const ball: Vec = { x: 50, y: 50 };
+    /** Ball height 0-1. A shot lifts the ball, so its shadow moves away. */
+    let ballZ = 0;
+    let ballSpin = 0;
     const history: Vec[] = [];
 
     let crowd: { x: number; y: number; s: number; a: number }[] = [];
@@ -157,6 +176,8 @@ export default function Pitch2D(props: PitchProps) {
             vy: 0,
             trail: [],
             kick: 0,
+            dir: 1,
+            stride: Math.random() * 6,
           } as P;
         }),
         ...p.awaySlots.map((s, i) => {
@@ -177,6 +198,8 @@ export default function Pitch2D(props: PitchProps) {
             vy: 0,
             trail: [],
             kick: 0,
+            dir: -1,
+            stride: Math.random() * 6,
           } as P;
         }),
       ];
@@ -189,8 +212,14 @@ export default function Pitch2D(props: PitchProps) {
       }));
       ball.x = 50;
       ball.y = 50;
+      ballZ = 0;
       owner = null;
       history.length = 0;
+      cam.x = 50;
+      cam.y = 50;
+      cam.zoom = 1;
+      ref.x = 50;
+      ref.y = 34;
     };
 
     const nearest = (team: 0 | 1, x: number, y: number) => {
@@ -221,7 +250,7 @@ export default function Pitch2D(props: PitchProps) {
     const startAction = (a: PitchAction) => {
       const speed = Math.max(1, stateRef.current.speed || 1);
       // A move keeps a minimum length, so the players never jump between spots.
-      const budget = clamp(1650 / speed, 330, 1650);
+      const budget = clamp(2000 / speed, 480, 2000);
       segKind = a.type;
       curAction = a;
       idleTeam = a.side === 0 ? 1 : 0;
@@ -231,9 +260,25 @@ export default function Pitch2D(props: PitchProps) {
       const dir = a.side === 0 ? 1 : -1;
       const goalX = a.side === 0 ? 101 : -1;
 
-      if (a.type === "kickoff" || a.type === "half") {
+      if (a.type === "kickoff" || a.type === "half" || a.type === "full") {
+        camMode = "wide";
+        modeTimer = 2.2 / speed;
         queue([{ x: 50, y: 50, dur: budget * 0.7, sx: ball.x, sy: ball.y }]);
         owner = null;
+        return;
+      }
+
+      // A card stops the play: the referee steps in and shows the card.
+      if (a.type === "card") {
+        const who = nearest(a.side, ball.x, ball.y);
+        const pl = who >= 0 ? players[who] : null;
+        if (pl) {
+          cardFlash = { side: a.side, red: !!a.red, life: 1, x: pl.x, y: pl.y };
+          camMode = "follow";
+          modeTimer = 1.8 / speed;
+        }
+        segKind = "card";
+        queue([{ x: ball.x, y: ball.y, dur: budget * 0.4, sx: ball.x, sy: ball.y }]);
         return;
       }
 
@@ -251,14 +296,21 @@ export default function Pitch2D(props: PitchProps) {
           .sort((p, q) => distTo(p, 50, 50) - distTo(q, 50, 50))[0] ?? shooter;
 
       if (a.type === "goal" || a.type === "save" || a.type === "miss" || a.type === "shot") {
-        const aimY = clamp(shooter.pl.baseY + rand(-5, 5), 36, 64);
-        const boxX = clamp(goalX - dir * (12 + rand(0, 8)), 8, 92);
+        // Real football build-up: two passes, one dribble, then the shot.
+        const aimY = clamp(shooter.pl.baseY + rand(-6, 6), 34, 66);
+        const boxX = clamp(goalX - dir * (11 + rand(0, 9)), 8, 92);
+        const pivot =
+          mates.filter((o) => o.i !== shooter.i && o.i !== carrier.i).sort((p, q) => distTo(p, 50, 50) - distTo(q, 50, 50))[0] ??
+          carrier;
         owner = carrier.i;
+        camMode = "follow";
+        modeTimer = 2.6 / speed;
         queue([
-          { x: 50 + dir * 16, y: clamp(carrier.pl.y + rand(-6, 6), 22, 78), dur: budget * 0.26, sx: ball.x, sy: ball.y, carry: carrier.i },
-          { x: shooter.pl.x, y: shooter.pl.y, dur: budget * 0.22, sx: 0, sy: 0, to: shooter.i },
-          { x: boxX, y: aimY, dur: budget * 0.28, sx: 0, sy: 0, carry: shooter.i },
-          { x: dir > 0 ? 101 : -1, y: aimY, dur: budget * 0.24, sx: 0, sy: 0, shot: true },
+          { x: carrier.pl.x, y: carrier.pl.y, dur: budget * 0.16, sx: ball.x, sy: ball.y, to: carrier.i },
+          { x: pivot.pl.x, y: pivot.pl.y, dur: budget * 0.18, sx: 0, sy: 0, to: pivot.i },
+          { x: shooter.pl.x, y: shooter.pl.y, dur: budget * 0.18, sx: 0, sy: 0, to: shooter.i },
+          { x: boxX, y: aimY, dur: budget * 0.24, sx: 0, sy: 0, carry: shooter.i },
+          { x: dir > 0 ? 101 : -1, y: aimY, dur: budget * 0.24, sx: 0, sy: 0, shot: true, loft: rand(0.1, 0.45) },
         ]);
         return;
       }
@@ -393,6 +445,11 @@ export default function Pitch2D(props: PitchProps) {
         pl.x += pl.vx;
         pl.y += pl.vy;
 
+        // Run cycle: the stride speeds up with the movement.
+        const moveSpeed = Math.hypot(pl.vx, pl.vy);
+        pl.stride += moveSpeed * dt * 5.2 + dt * 0.6;
+        if (Math.abs(pl.vx) + Math.abs(pl.vy) > 0.06) pl.dir = pl.vx >= 0 ? 1 : -1;
+
         pl.trail.push({ x: pl.x, y: pl.y });
         if (pl.trail.length > 6) pl.trail.shift();
         if (pl.kick > 0) pl.kick = Math.max(0, pl.kick - dt * 2.4);
@@ -444,6 +501,10 @@ export default function Pitch2D(props: PitchProps) {
           }
           ball.x = seg.sx + (tgX - seg.sx) * e;
           ball.y = seg.sy + (tgY - seg.sy) * e;
+
+          // A lofted ball rises in an arc on the way to the goal.
+          ballZ = seg.loft ? Math.sin(t * Math.PI) * seg.loft : 0;
+          ballSpin += dt * (seg.shot ? 26 : 9);
 
           if (seg.shot) {
             const defTeam: 0 | 1 = curAction && curAction.side === 0 ? 1 : 0;
@@ -618,19 +679,44 @@ export default function Pitch2D(props: PitchProps) {
         fh = availH;
         fw = (fh * PITCH_W) / PITCH_H;
       }
-      let ox = pad + (availW - fw) / 2;
-      let oy = pad + (availH - fh) / 2;
-
-      // Camera: a small zoom that follows the ball, so the action feels closer.
-      {
-        const bx = clamp(ball.x, 0, 100);
-        const by = clamp(ball.y, 0, 100);
-        const zoom = 1.045 + 0.04 * (1 - Math.min(1, Math.abs(bx - 50) / 50));
-        fw *= zoom;
-        fh *= zoom;
-        ox = (w - fw) / 2 - ((bx - 50) / 50) * fw * 0.035;
-        oy = (h - fh) / 2 - ((by - 50) / 50) * fh * 0.03;
+      // ── camera ──
+      // Wide when play is quiet, closer on an attack, and a slow push into the
+      // goal mouth while a goal runs. The move is smoothed, never a jump.
+      if (modeTimer > 0) modeTimer = Math.max(0, modeTimer - dt);
+      // The pitch always fills the canvas: no black frame around the grass.
+      const fill = Math.max(1, w / fw, h / fh);
+      let tX = 50;
+      let tY = 50;
+      let tZoom = 1;
+      if (celeb > 0.2) {
+        tX = rippleSide === 0 ? 84 : 16;
+        tY = clamp(ball.y, 40, 60);
+        tZoom = 1.4;
+      } else if ((segKind === "goal" || segKind === "save" || segKind === "miss") && segIndex >= 3) {
+        // Shoot cam: the camera pushes in on the goal mouth for the finish.
+        tX = curAction && curAction.side === 0 ? 84 : 16;
+        tY = clamp(ball.y, 40, 60);
+        tZoom = 1.32;
+      } else if (camMode === "follow" || (segIndex < seq.length && segKind !== "idle")) {
+        tX = clamp(ball.x, 26, 74);
+        tY = clamp(ball.y, 26, 74);
+        tZoom = 1.2;
       }
+      if (modeTimer === 0 && segKind !== "goal") camMode = segIndex < seq.length ? camMode : "wide";
+      const camK = Math.min(1, dt * (celeb > 0.2 ? 2.4 : 3.4));
+      cam.x += (tX - cam.x) * camK;
+      cam.y += (tY - cam.y) * camK;
+      cam.zoom += (tZoom - cam.zoom) * Math.min(1, dt * 2.2);
+
+      fw *= fill * cam.zoom;
+      fh *= fill * cam.zoom;
+      // Keep the view inside the pitch, so the grass never leaves the frame.
+      const halfX = Math.min(50, (w * 100) / (2 * fw));
+      const halfY = Math.min(50, (h * 100) / (2 * fh));
+      cam.x = clamp(cam.x, halfX, 100 - halfX);
+      cam.y = clamp(cam.y, halfY, 100 - halfY);
+      const ox = w / 2 - (cam.x / 100) * fw;
+      const oy = h / 2 - (cam.y / 100) * fh;
 
       const X = (v: number) => ox + (v / 100) * fw;
       const Y = (v: number) => oy + (v / 100) * fh;
@@ -657,17 +743,25 @@ export default function Pitch2D(props: PitchProps) {
       ctx.restore();
 
       const grad = ctx.createLinearGradient(0, oy, 0, oy + fh);
-      grad.addColorStop(0, "#154936");
-      grad.addColorStop(0.45, "#103a29");
-      grad.addColorStop(1, "#0c2e21");
+      grad.addColorStop(0, "#1c6a4a");
+      grad.addColorStop(0.5, "#156043");
+      grad.addColorStop(1, "#12543a");
       ctx.fillStyle = grad;
       ctx.fillRect(ox, oy, fw, fh);
 
-      const stripes = 16;
+      // Mowing stripes, cut across the pitch like a real ground staff does.
+      const stripes = 14;
       for (let i = 0; i < stripes; i++) {
         if (i % 2 === 0) continue;
-        ctx.fillStyle = "rgba(255,255,255,0.022)";
+        ctx.fillStyle = "rgba(255,255,255,0.045)";
         ctx.fillRect(ox + (i * fw) / stripes, oy, fw / stripes, fh);
+      }
+      // Faint turf texture.
+      for (let i = 0; i < 900; i++) {
+        const tx = ox + ((i * 37.3) % fw);
+        const ty = oy + ((i * 71.7) % fh);
+        ctx.fillStyle = i % 2 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.03)";
+        ctx.fillRect(tx, ty, 2, 2);
       }
 
       const boardH = Math.max(3, fh * 0.022);
@@ -759,8 +853,39 @@ export default function Pitch2D(props: PitchProps) {
         ctx.strokeRect(side === 0 ? gx - bulge : gx, goalTop, 8 + bulge, goalH);
       }
 
-      const r = Math.max(6, Math.min(10.4, fw / 68));
-      players.forEach((pl, i) => {
+      const r = Math.max(7, Math.min(14, fw / 52));
+
+      // The referee: black kit with white stripes, always a step behind the ball.
+      {
+        ref.x += (clamp(ball.x - 11, 9, 91) - ref.x) * Math.min(1, dt * 1.25);
+        ref.y += (clamp(ball.y + 15, 12, 88) - ref.y) * Math.min(1, dt * 1.25);
+        const rx = X(ref.x);
+        const ry = Y(ref.y);
+        ctx.beginPath();
+        ctx.ellipse(rx + 1.5, ry + 3, r * 0.9, r * 0.5, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(0,0,0,0.32)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(rx, ry, r * 0.82, 0, Math.PI * 2);
+        ctx.fillStyle = "#1b1f24";
+        ctx.fill();
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(rx, ry, r * 0.82, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.fillStyle = "rgba(245,248,250,0.92)";
+        for (let s = -1; s <= 1; s++) ctx.fillRect(rx - r * 0.9 + ((s + 1) * r * 0.7), ry - r, r * 0.26, r * 2);
+        ctx.restore();
+        ctx.strokeStyle = "rgba(0,0,0,0.6)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(rx + r * 0.1, ry - r * 0.14, r * 0.26, 0, Math.PI * 2);
+        ctx.fillStyle = "#e8c39e";
+        ctx.fill();
+      }
+
+      players.forEach((pl) => {
         const x = X(pl.x);
         const y = Y(pl.y);
         const moving = Math.hypot(pl.vx, pl.vy) > 0.02;
@@ -788,38 +913,74 @@ export default function Pitch2D(props: PitchProps) {
           ctx.fill();
         }
 
-        if (moving) {
-          const dir = Math.atan2(pl.vy, pl.vx);
-          const bob = Math.sin(t / 90 + i) * r * 0.4;
-          ctx.fillStyle = "rgba(0,0,0,0.55)";
-          for (const side of [-1, 1]) {
-            const off = side * r * 0.42 + bob * side;
-            ctx.beginPath();
-            ctx.ellipse(x + Math.cos(dir + Math.PI / 2) * off, y + Math.sin(dir + Math.PI / 2) * off, r * 0.19, r * 0.13, dir, 0, Math.PI * 2);
-            ctx.fill();
-          }
+        // A top-down body: torso turned to the run, legs and arms on a cycle.
+        const ang = moving ? Math.atan2(pl.vy, pl.vx) : pl.dir > 0 ? 0 : Math.PI;
+        const swing = Math.sin(pl.stride * 2.4) * (moving ? r * 0.5 : r * 0.12);
+        const swing2 = Math.cos(pl.stride * 2.4) * (moving ? r * 0.36 : r * 0.08);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        ctx.lineCap = "round";
+
+        // Legs.
+        ctx.strokeStyle = "rgba(16,22,20,0.9)";
+        ctx.lineWidth = Math.max(1.6, r * 0.3);
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.16, side * r * 0.3);
+          ctx.lineTo(-r * 0.16 + swing * side, side * r * 0.36);
+          ctx.stroke();
         }
 
-        const body = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.1, x, y, r);
-        body.addColorStop(0, lighten(pl.color, 0.3));
+        // Arms.
+        ctx.strokeStyle = "rgba(232,196,160,0.95)";
+        ctx.lineWidth = Math.max(1.2, r * 0.16);
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(r * 0.05, side * r * 0.58);
+          ctx.lineTo(r * 0.05 + swing2 * side, side * r * 0.78);
+          ctx.stroke();
+        }
+
+        // Torso.
+        const body = ctx.createLinearGradient(0, -r, 0, r);
+        body.addColorStop(0, lighten(pl.color, 0.28));
         body.addColorStop(1, pl.color);
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, r * 0.98, r * 0.72, 0, 0, Math.PI * 2);
         ctx.fillStyle = body;
         ctx.fill();
 
+        // Shirt stripes and collar.
         ctx.save();
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, r * 0.98, r * 0.72, 0, 0, Math.PI * 2);
         ctx.clip();
+        ctx.globalAlpha = 0.9;
         ctx.fillStyle = pl.accent;
-        ctx.globalAlpha = 0.85;
-        ctx.fillRect(x - r, y + r * 0.42, r * 2, r * 0.3);
+        ctx.fillRect(-r, -r * 0.14, r * 2, r * 0.28);
         ctx.restore();
 
-        ctx.lineWidth = Math.max(1.4, r * 0.24);
-        ctx.strokeStyle = "rgba(0,0,0,0.55)";
+        ctx.strokeStyle = "rgba(0,0,0,0.5)";
+        ctx.lineWidth = Math.max(1.1, r * 0.14);
         ctx.stroke();
+
+        // Head, slightly ahead of the shoulders.
+        ctx.beginPath();
+        ctx.arc(r * 0.42, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.fillStyle = "#e8c4a0";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.42)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        // Hair, on the back of the head.
+        ctx.beginPath();
+        ctx.arc(r * 0.34, 0, r * 0.26, Math.PI * 0.55, Math.PI * 1.45);
+        ctx.fillStyle = "rgba(28,22,18,0.85)";
+        ctx.fill();
+
+        ctx.restore();
 
         if (pl.kick > 0) {
           ctx.beginPath();
@@ -829,12 +990,35 @@ export default function Pitch2D(props: PitchProps) {
           ctx.stroke();
         }
 
-        ctx.fillStyle = "rgba(6,12,9,0.8)";
-        ctx.font = `700 ${Math.round(r * 1.02)}px "Inter", system-ui, sans-serif`;
+        // The number sits on the back of the shirt.
+        ctx.font = `800 ${Math.round(r * 0.92)}px "Inter", system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(pl.num, x, y + r * 0.06);
+        ctx.lineWidth = Math.max(1.6, r * 0.22);
+        ctx.strokeStyle = "rgba(0,0,0,0.55)";
+        ctx.strokeText(pl.num, x, y);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(pl.num, x, y);
       });
+
+      // A card goes up over the player, then fades.
+      if (cardFlash && cardFlash.life > 0) {
+        cardFlash.life = Math.max(0, cardFlash.life - dt * 0.6);
+        const cxp = X(cardFlash.x);
+        const cyp = Y(cardFlash.y) - r * 1.9 - (1 - cardFlash.life) * r * 0.8;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, cardFlash.life * 2.2);
+        ctx.fillStyle = cardFlash.red ? "#e0475f" : "#f2cd52";
+        ctx.strokeStyle = "rgba(0,0,0,0.5)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const cw = r * 0.62;
+        const ch = r * 0.9;
+        ctx.roundRect(cxp - cw / 2, cyp - ch / 2, cw, ch, r * 0.08);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
 
       history.forEach((pt, i) => {
         const a = (i / history.length) * 0.22;
@@ -844,16 +1028,34 @@ export default function Pitch2D(props: PitchProps) {
         ctx.fill();
       });
 
+      // The ball grows with height, and its shadow stays on the grass.
+      const lift = ballZ * r * 2.6;
       const bx = X(ball.x);
-      const by = Y(ball.y);
+      const by = Y(ball.y) - lift;
+      const br = Math.max(2.4, r * (0.42 + ballZ * 0.3));
       ctx.beginPath();
-      ctx.ellipse(bx + 1, by + 2.5, r * 0.42, r * 0.26, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.ellipse(bx + 1.5, by + lift + 2.5, br * 1.05, br * 0.6, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(0,0,0,${0.42 - ballZ * 0.2})`;
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(bx, by, Math.max(2.6, r * 0.42), 0, Math.PI * 2);
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
       ctx.fillStyle = "#f8fafc";
       ctx.fill();
+      // Panels of the ball, turned by the spin.
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = "rgba(20,26,24,0.85)";
+      for (let sIdx = 0; sIdx < 3; sIdx++) {
+        const a = ballSpin + (sIdx * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(bx + Math.cos(a) * br * 0.55, by + Math.sin(a) * br * 0.55, br * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(0,0,0,0.55)";
       ctx.lineWidth = 1;
       ctx.stroke();
