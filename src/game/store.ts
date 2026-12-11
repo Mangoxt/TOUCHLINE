@@ -95,10 +95,14 @@ const createGameStore = () =>
 
   init: async () => {
     try {
-      const world = await fetch("./data/world.json").then((r) => {
-        if (!r.ok) throw new Error(`world.json ${r.status}`);
-        return r.json() as Promise<World>;
-      });
+      // The offline single-file build puts the world data on the window.
+      const injected = (window as unknown as { __WORLD__?: World }).__WORLD__;
+      const world =
+        injected ??
+        (await fetch("./data/world.json").then((r) => {
+          if (!r.ok) throw new Error(`world.json ${r.status}`);
+          return r.json() as Promise<World>;
+        }));
       let saved: Career | null = null;
       try {
         saved = await loadCareer();
