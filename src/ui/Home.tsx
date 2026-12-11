@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useGame } from "../game/store";
-import { Bar, Crest, FormDots, Ring } from "./components";
+import { Bar, CountUp, Crest, FormDots, Ring } from "./components";
 import { Icon } from "./icons";
 import { caColor, fmtDate, fmtShort, money, sortTable, squadOf } from "../game/core";
 import { nextUserFixture } from "../game/season";
@@ -61,7 +61,7 @@ export default function Home() {
         <div className="relative grid gap-0 lg:grid-cols-[1.55fr_1fr]">
           <div className="border-b border-white/[0.08] p-5 sm:p-6 lg:border-b-0 lg:border-r">
             <div className="flex items-center justify-between">
-              <span className="eyebrow">{next ? "Sıradaki maç" : "Sezon bitti"}</span>
+              <span className="eyebrow">{next ? (daysAway === 0 ? "Maç günü" : "Sıradaki maç") : "Sezon bitti"}</span>
               <div className="flex items-center gap-2">
                 {form.length > 0 && <FormDots form={form} size={15} />}
                 <span className="text-[9px] uppercase tracking-[0.16em] text-white/35">{league.name}</span>
@@ -105,14 +105,17 @@ export default function Home() {
                 </div>
 
                 <div className="mt-6 grid grid-cols-2 gap-px border border-white/10 bg-white/10 sm:grid-cols-4">
-                  <Cell label="Rakip gücü" value={`${career.clubs[next.home === career.clubId ? next.away : next.home].reputation}`} />
-                  <Cell label="Puan" value={row ? `${row.pts}` : "—"} />
-                  <Cell label="Kalan gün" value={`${daysAway}`} />
-                  <Cell label="Moral" value={`${avgMorale}`} />
+                  <Cell label="Rakip gücü" value={career.clubs[next.home === career.clubId ? next.away : next.home].reputation} />
+                  <Cell label="Puan" value={row ? row.pts : "—"} />
+                  <Cell label="Kalan gün" value={daysAway} />
+                  <Cell label="Moral" value={avgMorale} />
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2">
-                  <button className="btn btn-primary" onClick={() => setTalking(true)}>
+                  <button
+                    className={`btn btn-primary ${daysAway === 0 ? "cta-pulse" : ""}`}
+                    onClick={() => setTalking(true)}
+                  >
                     <Icon name="play" size={11} /> {daysAway === 0 ? "Maça çık" : "Maça git"}
                   </button>
                   <button className="btn btn-ghost" onClick={() => go("tactics")}>
@@ -378,11 +381,13 @@ function Head({ title, action, onClick }: { title: string; action?: string; onCl
   );
 }
 
-function Cell({ label, value }: { label: string; value: string }) {
+function Cell({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="bg-[#0b0b0b] px-3 py-2.5">
       <div className="text-[8.5px] uppercase tracking-[0.16em] text-white/35">{label}</div>
-      <div className="num display mt-0.5 text-[17px] leading-none text-white">{value}</div>
+      <div className="display mt-0.5 text-[17px] leading-none text-white">
+        {typeof value === "number" ? <CountUp value={value} /> : value}
+      </div>
     </div>
   );
 }

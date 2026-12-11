@@ -45,8 +45,8 @@ export default function Crest({
   if (url) {
     return (
       <span
-        className="relative inline-flex shrink-0 items-center justify-center"
-        style={{ width: size, height: size, filter: glow ? "drop-shadow(0 0 10px rgba(255,255,255,0.35))" : "none" }}
+        className={`relative inline-flex shrink-0 items-center justify-center ${glow ? "crest-glow" : ""}`}
+        style={{ width: size, height: size }}
         title={club.name}
       >
         <img
@@ -66,11 +66,10 @@ export default function Crest({
 
   return (
     <span
-      className="relative inline-flex shrink-0 items-center justify-center border border-white/25 bg-[#101010] text-white"
+      className={`relative inline-flex shrink-0 items-center justify-center border border-white/25 bg-[#101010] text-white ${glow ? "crest-glow" : ""}`}
       style={{
         width: size,
         height: size,
-        filter: glow ? "drop-shadow(0 0 10px rgba(255,255,255,0.3))" : "none",
       }}
       title={club.name}
     >

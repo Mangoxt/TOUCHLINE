@@ -1,10 +1,50 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GClub } from "../types";
 import { caColor } from "../game/core";
 import { Icon } from "./icons";
 import Badge from "./Crest";
 
 export { default as Crest } from "./Crest";
+
+/** Rising number. It animates from the old value to the new one. */
+export function CountUp({
+  value,
+  decimals = 0,
+  duration = 750,
+  className = "",
+}: {
+  value: number;
+  decimals?: number;
+  duration?: number;
+  className?: string;
+}) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+
+  useEffect(() => {
+    const reduce =
+      typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      setShown(value);
+      from.current = value;
+      return;
+    }
+    const start = performance.now();
+    const base = from.current;
+    let raf = 0;
+    const step = (t: number) => {
+      const p = Math.min(1, (t - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      setShown(base + (value - base) * eased);
+      if (p < 1) raf = requestAnimationFrame(step);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+
+  return <span className={`num ${className}`}>{shown.toFixed(decimals)}</span>;
+}
 
 export function CaBadge({ ca, size = 26 }: { ca: number; size?: number }) {
   const color = caColor(ca);
@@ -171,8 +211,8 @@ export function Ring({
         />
       </svg>
       <div className="absolute text-center">
-        <div className="num font-bold leading-none text-white" style={{ fontSize: Math.max(10, size * 0.2) }}>
-          {Math.round(value)}
+        <div className="font-bold leading-none text-white" style={{ fontSize: Math.max(10, size * 0.2) }}>
+          <CountUp value={Math.round(value)} />
         </div>
         {label && (
           <div className="mt-0.5 text-[7.5px] font-semibold uppercase tracking-[0.12em] text-[#8a8a8a]">{label}</div>

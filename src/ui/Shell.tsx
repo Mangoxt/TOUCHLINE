@@ -84,8 +84,15 @@ export default function Shell({ children }: { children: ReactNode }) {
   const pos = table.findIndex((r) => r.clubId === career.clubId) + 1;
   const pressWaiting = (career.press?.pending ?? []).length;
 
+  const myFixtures = career.fixtures.filter(
+    (f) => f.leagueId === career.leagueId && (f.home === career.clubId || f.away === career.clubId),
+  );
+  const playedCount = myFixtures.filter((f) => f.played).length;
+  const seasonPct = myFixtures.length ? Math.round((playedCount / myFixtures.length) * 100) : 0;
+
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="relative flex min-h-screen flex-col">
+      <div className="ambient" aria-hidden />
       {/* ── top bar ── */}
       <header className="glass sticky top-0 z-40">
         <div className="mx-auto flex h-[54px] w-full max-w-[1500px] items-center gap-4 px-4 sm:px-6">
@@ -170,6 +177,14 @@ export default function Shell({ children }: { children: ReactNode }) {
               </button>
             )}
           </div>
+        </div>
+
+        {/* ── season progress ── */}
+        <div className="h-[2px] w-full bg-white/[0.06]">
+          <div
+            className="h-full bg-white/60 transition-[width] duration-700 ease-out"
+            style={{ width: `${seasonPct}%` }}
+          />
         </div>
       </header>
 

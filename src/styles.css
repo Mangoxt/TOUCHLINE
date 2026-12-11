@@ -103,6 +103,46 @@ body {
 .panel:hover {
   border-color: var(--line-2);
 }
+
+/* light sweep when a card gets attention */
+.panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    118deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.06) 50%,
+    transparent 62%
+  );
+  background-size: 260% 100%;
+  background-position: 180% 0;
+  transition: opacity 0.3s var(--out);
+}
+.panel:hover::after {
+  opacity: 1;
+  animation: sheen-move 1.5s linear;
+}
+
+/* soft light behind the whole app */
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(56% 46% at 50% -8%, rgba(255, 255, 255, 0.075), transparent 72%),
+    radial-gradient(42% 36% at 88% 108%, rgba(255, 255, 255, 0.035), transparent 72%);
+  animation: breathe 16s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,
+  100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
 .panel-solid {
   background: #0b0b0b;
 }
@@ -187,6 +227,25 @@ body {
   color: #050505;
   background: #f4f4f4;
   border-color: #ffffff;
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    transparent 40%,
+    rgba(0, 0, 0, 0.08) 50%,
+    transparent 60%
+  );
+  transform: translateX(-130%);
+  transition: transform 0.55s var(--out);
+}
+.btn-primary:hover:not(:disabled)::after {
+  transform: translateX(130%);
 }
 .btn-primary:hover:not(:disabled) {
   background: #ffffff;
@@ -298,7 +357,7 @@ body {
 .tablink[data-active="true"] {
   color: #ffffff;
 }
-.tablink[data-active="true"]::after {
+.tablink::after {
   content: "";
   position: absolute;
   left: 0;
@@ -306,6 +365,15 @@ body {
   bottom: -1px;
   height: 1.5px;
   background: #ffffff;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.28s var(--out);
+}
+.tablink:hover::after {
+  transform: scaleX(0.45);
+}
+.tablink[data-active="true"]::after {
+  transform: scaleX(1);
 }
 
 /* ─────────── tables ─────────── */
@@ -409,7 +477,7 @@ input[type="range"]::-webkit-slider-thumb {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.994);
   }
   to {
     opacity: 1;
@@ -430,6 +498,10 @@ input[type="range"]::-webkit-slider-thumb {
 .stagger > *:nth-child(4) { animation-delay: 0.1s; }
 .stagger > *:nth-child(5) { animation-delay: 0.13s; }
 .stagger > *:nth-child(6) { animation-delay: 0.16s; }
+.stagger > *:nth-child(7) { animation-delay: 0.19s; }
+.stagger > *:nth-child(8) { animation-delay: 0.22s; }
+.stagger > *:nth-child(9) { animation-delay: 0.25s; }
+.stagger > *:nth-child(10) { animation-delay: 0.28s; }
 
 @keyframes pop-in {
   from { opacity: 0; transform: translateY(8px); }
@@ -453,6 +525,23 @@ input[type="range"]::-webkit-slider-thumb {
 }
 .live-dot {
   animation: pulse-soft 1.8s ease-in-out infinite;
+}
+
+@keyframes crest-breathe {
+  0%, 100% { filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.22)); }
+  50% { filter: drop-shadow(0 0 15px rgba(255, 255, 255, 0.5)); }
+}
+.crest-glow {
+  animation: crest-breathe 3.4s ease-in-out infinite;
+}
+
+@keyframes cta-ring {
+  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.26); }
+  70% { box-shadow: 0 0 0 9px rgba(255, 255, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
+.cta-pulse {
+  animation: cta-ring 2.6s ease-out infinite;
 }
 
 @keyframes score-pop {
@@ -539,8 +628,26 @@ input[type="range"]::-webkit-slider-thumb {
   color: #767676;
   transition: color 0.16s var(--out);
 }
+.tab {
+  position: relative;
+}
 .tab[data-active="true"] {
   color: #ffffff;
+}
+.tab[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 26%;
+  right: 26%;
+  height: 2px;
+  border-radius: 2px;
+  background: #ffffff;
+  animation: tab-grow 0.3s var(--out) both;
+}
+@keyframes tab-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -561,6 +668,12 @@ input[type="range"]::-webkit-slider-thumb {
   .score-pop,
   .live-dot,
   .goal-flash {
+    animation: none !important;
+  }
+  .ambient,
+  .crest-glow,
+  .cta-pulse,
+  .panel:hover::after {
     animation: none !important;
   }
   .lift:hover,
