@@ -30,7 +30,7 @@ export const FORMATIONS: Formation[] = [
     slots: [
       S("GK", "GK", 5, 50),
       S("RB", "DEF", 24, 84), S("CB", "DEF", 18, 62), S("CB", "DEF", 18, 38), S("LB", "DEF", 24, 16),
-      S("DM", "MID", 34, 60), S("DM", "MID", 34, 40),
+      S("DM", "MID", 34, 64), S("DM", "MID", 34, 36),
       S("RW", "ATT", 64, 82), S("CAM", "MID", 58, 50), S("LW", "ATT", 64, 18),
       S("ST", "ATT", 80, 50),
     ],
@@ -41,7 +41,7 @@ export const FORMATIONS: Formation[] = [
     slots: [
       S("GK", "GK", 5, 50),
       S("RB", "DEF", 24, 84), S("CB", "DEF", 18, 62), S("CB", "DEF", 18, 38), S("LB", "DEF", 24, 16),
-      S("RM", "MID", 48, 84), S("CM", "MID", 40, 60), S("CM", "MID", 40, 40), S("LM", "MID", 48, 16),
+      S("RM", "MID", 48, 84), S("CM", "MID", 40, 64), S("CM", "MID", 40, 36), S("LM", "MID", 48, 16),
       S("ST", "ATT", 78, 58), S("ST", "ATT", 78, 42),
     ],
   },
@@ -51,7 +51,7 @@ export const FORMATIONS: Formation[] = [
     slots: [
       S("GK", "GK", 5, 50),
       S("RB", "DEF", 24, 84), S("CB", "DEF", 18, 62), S("CB", "DEF", 18, 38), S("LB", "DEF", 24, 16),
-      S("RM", "MID", 48, 84), S("CM", "MID", 40, 60), S("CM", "MID", 40, 40), S("LM", "MID", 48, 16),
+      S("RM", "MID", 48, 84), S("CM", "MID", 40, 64), S("CM", "MID", 40, 36), S("LM", "MID", 48, 16),
       S("CAM", "MID", 62, 50), S("ST", "ATT", 80, 50),
     ],
   },
@@ -60,8 +60,8 @@ export const FORMATIONS: Formation[] = [
     name: "3-5-2",
     slots: [
       S("GK", "GK", 5, 50),
-      S("CB", "DEF", 18, 70), S("CB", "DEF", 16, 50), S("CB", "DEF", 18, 30),
-      S("RWB", "MID", 46, 86), S("CM", "MID", 40, 62), S("DM", "MID", 34, 50), S("CM", "MID", 40, 38), S("LWB", "MID", 46, 14),
+      S("CB", "DEF", 18, 70), S("CB", "DEF", 20, 50), S("CB", "DEF", 18, 30),
+      S("RWB", "MID", 46, 86), S("CM", "MID", 46, 68), S("DM", "MID", 40, 50), S("CM", "MID", 46, 32), S("LWB", "MID", 46, 14),
       S("ST", "ATT", 78, 58), S("ST", "ATT", 78, 42),
     ],
   },
@@ -72,7 +72,7 @@ export const FORMATIONS: Formation[] = [
       S("GK", "GK", 5, 50),
       S("RB", "DEF", 24, 84), S("CB", "DEF", 18, 62), S("CB", "DEF", 18, 38), S("LB", "DEF", 24, 16),
       S("DM", "MID", 32, 50),
-      S("RM", "MID", 54, 84), S("CM", "MID", 48, 60), S("CM", "MID", 48, 40), S("LM", "MID", 54, 16),
+      S("RM", "MID", 54, 84), S("CM", "MID", 48, 64), S("CM", "MID", 48, 36), S("LM", "MID", 54, 16),
       S("ST", "ATT", 80, 50),
     ],
   },
@@ -81,8 +81,8 @@ export const FORMATIONS: Formation[] = [
     name: "3-4-3",
     slots: [
       S("GK", "GK", 5, 50),
-      S("CB", "DEF", 18, 70), S("CB", "DEF", 16, 50), S("CB", "DEF", 18, 30),
-      S("RM", "MID", 46, 84), S("CM", "MID", 40, 60), S("CM", "MID", 40, 40), S("LM", "MID", 46, 16),
+      S("CB", "DEF", 18, 70), S("CB", "DEF", 20, 50), S("CB", "DEF", 18, 30),
+      S("RM", "MID", 46, 84), S("CM", "MID", 40, 64), S("CM", "MID", 40, 36), S("LM", "MID", 46, 16),
       S("RW", "ATT", 72, 82), S("ST", "ATT", 80, 50), S("LW", "ATT", 72, 18),
     ],
   },
@@ -91,8 +91,8 @@ export const FORMATIONS: Formation[] = [
     name: "5-3-2",
     slots: [
       S("GK", "GK", 5, 50),
-      S("RWB", "DEF", 26, 88), S("CB", "DEF", 16, 68), S("CB", "DEF", 14, 50), S("CB", "DEF", 16, 32), S("LWB", "DEF", 26, 12),
-      S("CM", "MID", 38, 64), S("DM", "MID", 34, 50), S("CM", "MID", 38, 36),
+      S("RWB", "DEF", 26, 88), S("CB", "DEF", 16, 68), S("CB", "DEF", 20, 50), S("CB", "DEF", 16, 32), S("LWB", "DEF", 26, 12),
+      S("CM", "MID", 46, 68), S("DM", "MID", 42, 50), S("CM", "MID", 46, 32),
       S("ST", "ATT", 74, 58), S("ST", "ATT", 74, 42),
     ],
   },

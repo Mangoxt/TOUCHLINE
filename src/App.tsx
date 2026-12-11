@@ -56,7 +56,7 @@ export default function App() {
     return (
       <div className="grid min-h-screen place-items-center">
         <div className="text-center">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-[#3ddc97]" />
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-[#e8e8e8]" />
           <div className="label">Futbol dünyası yükleniyor…</div>
         </div>
       </div>
@@ -69,8 +69,8 @@ export default function App() {
         <div>
           <h1 className="display text-xl font-semibold text-white">Veri bulunamadı</h1>
           <p className="mt-2 max-w-md text-[13px] text-[#8b96a3]">
-            Oyun <code className="text-[#3ddc97]">data/world.json</code> dosyasını yükleyemedi.{" "}
-            <code className="text-[#3ddc97]">bun run data</code> komutunu çalıştır, sonra sayfayı yenile.
+            Oyun <code className="text-[#e8e8e8]">data/world.json</code> dosyasını yükleyemedi.{" "}
+            <code className="text-[#e8e8e8]">bun run data</code> komutunu çalıştır, sonra sayfayı yenile.
           </p>
         </div>
       </div>

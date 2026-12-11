@@ -83,7 +83,6 @@ export default function Pitch2D(props: PitchProps) {
     let raf = 0;
 
     let players: P[] = [];
-    let colors = "";
     let lastKey = "";
     let lastMinute = -1;
     let prevT = 0;
@@ -153,8 +152,9 @@ export default function Pitch2D(props: PitchProps) {
     };
 
     const build = (p: PitchProps) => {
-      const hc = readable(p.homeColor);
-      const ac = readable(p.awayColor);
+      // Monochrome kits: white for the home side, mid grey for the away side.
+      const hc = "#fafafa";
+      const ac = "#3f3f3f";
       const hn = shirtNumbers(p.homeSlots);
       const an = shirtNumbers(p.awaySlots);
       players = [
@@ -167,7 +167,7 @@ export default function Pitch2D(props: PitchProps) {
             line: s.line,
             num: hn[i],
             color: hc,
-            accent: readable(p.homeAccent ?? p.homeColor),
+            accent: "#1a1a1a",
             baseX: px,
             baseY: py,
             x: px,
@@ -189,7 +189,7 @@ export default function Pitch2D(props: PitchProps) {
             line: s.line,
             num: an[i],
             color: ac,
-            accent: readable(p.awayAccent ?? p.awayColor),
+            accent: "#b4b4b4",
             baseX: px,
             baseY: py,
             x: px,
@@ -203,7 +203,6 @@ export default function Pitch2D(props: PitchProps) {
           } as P;
         }),
       ];
-      colors = p.homeColor + p.awayColor + (p.homeAccent ?? "") + (p.awayAccent ?? "");
       crowd = Array.from({ length: 240 }, () => ({
         x: Math.random(),
         y: Math.random(),
@@ -351,7 +350,7 @@ export default function Pitch2D(props: PitchProps) {
 
     const step = (dt: number, now: number) => {
       const p = stateRef.current;
-      if (colors !== p.homeColor + p.awayColor + (p.homeAccent ?? "") + (p.awayAccent ?? "")) build(p);
+      if (players.length === 0) build(p);
 
       // React to the event for this minute.
       if (p.action) {
@@ -547,9 +546,7 @@ export default function Pitch2D(props: PitchProps) {
                 scorerIdx = nearest(curAction?.side ?? 0, ball.x, ball.y);
                 // Confetti bursts from the goal mouth.
                 const gx = (curAction?.side ?? 0) === 0 ? 99 : 1;
-                const teamColor = readable(
-                  (curAction?.side ?? 0) === 0 ? stateRef.current.homeColor : stateRef.current.awayColor,
-                );
+                const teamColor = "#8a8a8a";
                 for (let k = 0; k < 46; k++) {
                   confetti.push({
                     x: gx + rand(-3, 3),
@@ -559,7 +556,7 @@ export default function Pitch2D(props: PitchProps) {
                     rot: rand(0, Math.PI * 2),
                     vr: rand(-8, 8),
                     life: rand(0.9, 1.9),
-                    color: k % 3 === 0 ? "#f8fafc" : k % 3 === 1 ? teamColor : "#8ff3c6",
+                    color: k % 3 === 0 ? "#ffffff" : k % 3 === 1 ? teamColor : "#ededed",
                     w: rand(0.5, 1.3),
                     h: rand(0.35, 0.9),
                   });
@@ -722,8 +719,8 @@ export default function Pitch2D(props: PitchProps) {
       const Y = (v: number) => oy + (v / 100) * fh;
 
       const outer = ctx.createLinearGradient(0, 0, 0, h);
-      outer.addColorStop(0, "#060a09");
-      outer.addColorStop(1, "#040706");
+      outer.addColorStop(0, "#070707");
+      outer.addColorStop(1, "#040404");
       ctx.fillStyle = outer;
       ctx.fillRect(0, 0, w, h);
 
@@ -737,15 +734,15 @@ export default function Pitch2D(props: PitchProps) {
         const inside = cx > ox - 6 && cx < ox + fw + 6 && cy > oy - 6 && cy < oy + fh + 6;
         if (inside) return;
         ctx.globalAlpha = c.a * (0.7 + 0.3 * Math.sin(t / 700 + c.x * 40));
-        ctx.fillStyle = "#9fd8c0";
+        ctx.fillStyle = "#8e8e8e";
         ctx.fillRect(cx, cy, c.s, c.s);
       });
       ctx.restore();
 
       const grad = ctx.createLinearGradient(0, oy, 0, oy + fh);
-      grad.addColorStop(0, "#1c6a4a");
-      grad.addColorStop(0.5, "#156043");
-      grad.addColorStop(1, "#12543a");
+      grad.addColorStop(0, "#171717");
+      grad.addColorStop(0.5, "#131313");
+      grad.addColorStop(1, "#0f0f0f");
       ctx.fillStyle = grad;
       ctx.fillRect(ox, oy, fw, fh);
 
@@ -767,7 +764,7 @@ export default function Pitch2D(props: PitchProps) {
       const boardH = Math.max(3, fh * 0.022);
       for (let i = 0; i < 14; i++) {
         const bw = fw / 14;
-        const tone = i % 3 === 0 ? "rgba(61,220,151,0.16)" : i % 3 === 1 ? "rgba(120,150,255,0.13)" : "rgba(255,255,255,0.07)";
+        const tone = i % 3 === 0 ? "rgba(255,255,255,0.14)" : i % 3 === 1 ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.05)";
         ctx.fillStyle = tone;
         ctx.fillRect(ox + i * bw + 1, oy - boardH - 3, bw - 2, boardH);
         ctx.fillRect(ox + i * bw + 1, oy + fh + 3, bw - 2, boardH);
@@ -779,7 +776,7 @@ export default function Pitch2D(props: PitchProps) {
       ctx.fillStyle = light;
       ctx.fillRect(ox, oy, fw, fh);
 
-      const line = "rgba(222,246,236,0.34)";
+      const line = "rgba(240,240,240,0.34)";
       ctx.strokeStyle = line;
       ctx.lineWidth = Math.max(1, fw / 620);
       ctx.strokeRect(ox, oy, fw, fh);
@@ -881,7 +878,7 @@ export default function Pitch2D(props: PitchProps) {
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(rx + r * 0.1, ry - r * 0.14, r * 0.26, 0, Math.PI * 2);
-        ctx.fillStyle = "#e8c39e";
+        ctx.fillStyle = "#c9c9c9";
         ctx.fill();
       }
 
@@ -905,8 +902,8 @@ export default function Pitch2D(props: PitchProps) {
 
         if (carrier) {
           const glow = ctx.createRadialGradient(x, y, r * 0.4, x, y, r * 2.4);
-          glow.addColorStop(0, "rgba(143,243,198,0.28)");
-          glow.addColorStop(1, "rgba(143,243,198,0)");
+          glow.addColorStop(0, "rgba(255,255,255,0.28)");
+          glow.addColorStop(1, "rgba(255,255,255,0)");
           ctx.fillStyle = glow;
           ctx.beginPath();
           ctx.arc(x, y, r * 2.4, 0, Math.PI * 2);
@@ -969,7 +966,7 @@ export default function Pitch2D(props: PitchProps) {
         // Head, slightly ahead of the shoulders.
         ctx.beginPath();
         ctx.arc(r * 0.42, 0, r * 0.34, 0, Math.PI * 2);
-        ctx.fillStyle = "#e8c4a0";
+        ctx.fillStyle = "#c9c9c9";
         ctx.fill();
         ctx.strokeStyle = "rgba(0,0,0,0.42)";
         ctx.lineWidth = 1;
@@ -990,15 +987,16 @@ export default function Pitch2D(props: PitchProps) {
           ctx.stroke();
         }
 
-        // The number sits on the back of the shirt.
-        ctx.font = `800 ${Math.round(r * 0.92)}px "Inter", system-ui, sans-serif`;
+        // The number sits on a dark chip so it reads on a white or a grey shirt.
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.5, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(8,8,8,0.88)";
+        ctx.fill();
+        ctx.font = `700 ${Math.round(r * 0.62)}px "Inter", system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.lineWidth = Math.max(1.6, r * 0.22);
-        ctx.strokeStyle = "rgba(0,0,0,0.55)";
-        ctx.strokeText(pl.num, x, y);
         ctx.fillStyle = "#ffffff";
-        ctx.fillText(pl.num, x, y);
+        ctx.fillText(pl.num, x, y + 0.5);
       });
 
       // A card goes up over the player, then fades.
@@ -1008,7 +1006,7 @@ export default function Pitch2D(props: PitchProps) {
         const cyp = Y(cardFlash.y) - r * 1.9 - (1 - cardFlash.life) * r * 0.8;
         ctx.save();
         ctx.globalAlpha = Math.min(1, cardFlash.life * 2.2);
-        ctx.fillStyle = cardFlash.red ? "#e0475f" : "#f2cd52";
+        ctx.fillStyle = cardFlash.red ? "#7c7c7c" : "#ededed";
         ctx.strokeStyle = "rgba(0,0,0,0.5)";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -1039,7 +1037,7 @@ export default function Pitch2D(props: PitchProps) {
       ctx.fill();
       ctx.beginPath();
       ctx.arc(bx, by, br, 0, Math.PI * 2);
-      ctx.fillStyle = "#f8fafc";
+      ctx.fillStyle = "#ffffff";
       ctx.fill();
       // Panels of the ball, turned by the spin.
       ctx.save();
@@ -1066,7 +1064,7 @@ export default function Pitch2D(props: PitchProps) {
           const rr = (1 - ripple) * fw * (0.2 + k * 0.06) + 8;
           ctx.beginPath();
           ctx.arc(gx, Y(50), rr, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(143,243,198,${ripple * (0.5 - k * 0.18)})`;
+          ctx.strokeStyle = `rgba(255,255,255,${ripple * (0.5 - k * 0.18)})`;
           ctx.lineWidth = 3 - k;
           ctx.stroke();
         }
@@ -1078,8 +1076,8 @@ export default function Pitch2D(props: PitchProps) {
         const sx = X(s.x);
         const sy = Y(s.y);
         const aura = ctx.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 3.4);
-        aura.addColorStop(0, `rgba(143,243,198,${0.34 * celeb})`);
-        aura.addColorStop(1, "rgba(143,243,198,0)");
+        aura.addColorStop(0, `rgba(255,255,255,${0.34 * celeb})`);
+        aura.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = aura;
         ctx.beginPath();
         ctx.arc(sx, sy, r * 3.4, 0, Math.PI * 2);
@@ -1108,8 +1106,8 @@ export default function Pitch2D(props: PitchProps) {
       if (flash > 0) {
         const g = ctx.createRadialGradient(X(50), Y(50), 4, X(50), Y(50), Math.max(fw, fh) * 0.7);
         g.addColorStop(0, `rgba(190,255,230,${0.3 * flash})`);
-        g.addColorStop(0.55, `rgba(120,240,200,${0.13 * flash})`);
-        g.addColorStop(1, "rgba(120,240,200,0)");
+        g.addColorStop(0.55, `rgba(255,255,255,${0.13 * flash})`);
+        g.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = g;
         ctx.fillRect(ox, oy, fw, fh);
       }
@@ -1137,12 +1135,6 @@ export default function Pitch2D(props: PitchProps) {
   return <canvas ref={canvasRef} className="h-full w-full" />;
 }
 
-/** Mix very dark club colours toward white so the shirts stay readable on the pitch. */
-function readable(hex: string) {
-  if (luminance(hex) >= 0.2) return hex;
-  return lighten(hex, 0.55);
-}
-
 function lighten(hex: string, amount: number) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex);
   if (!m) return hex;
@@ -1151,12 +1143,3 @@ function lighten(hex: string, amount: number) {
   return `rgb(${mix((n >> 16) & 255)},${mix((n >> 8) & 255)},${mix(n & 255)})`;
 }
 
-function luminance(hex: string) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return 0.5;
-  const n = parseInt(m[1], 16);
-  const r = (n >> 16) & 255;
-  const g = (n >> 8) & 255;
-  const b = n & 255;
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-}

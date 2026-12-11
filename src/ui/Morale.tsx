@@ -66,7 +66,7 @@ export default function Morale() {
     <div className="stagger space-y-4">
       <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
         <section className="panel relative overflow-hidden !rounded-[24px] p-5">
-          <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-[#3ddc97]/10 blur-3xl" />
+          <div className="pointer-events-none absolute -right-16 -top-20 h-52 w-52 rounded-full bg-[#e8e8e8]/10 blur-3xl" />
           <div className="relative flex items-center gap-5">
             <Ring value={avg} size={78} label="MORAL" />
             <div className="min-w-0 flex-1">
@@ -74,7 +74,7 @@ export default function Morale() {
               <h2 className="display mt-0.5 text-[20px] font-semibold text-white">
                 {avg >= 75 ? "Havalar iyi" : avg >= 55 ? "Dengeli" : "Moral düşük"}
               </h2>
-              <p className="mt-1 text-[11.5px] leading-5 text-[#8b96a3]">
+              <p className="mt-1 text-[11.5px] leading-5 text-[#a0a0a0]">
                 {unhappy > 0
                   ? `${unhappy} oyuncu mutsuz. Tek tek konuşup morali yükseltebilirsin.`
                   : "Kadroda mutsuz oyuncu yok. Konuşmalarla formu yukarı çekebilirsin."}
@@ -95,10 +95,10 @@ export default function Morale() {
           </div>
 
           <div className="relative mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <Mini label="Taraftar" value={`${fans}`} color={fans >= 60 ? "#6ee7b7" : fans >= 40 ? "#fcd34d" : "#fca5b5"} />
-            <Mini label="Yönetim" value={`${career.boardConfidence}`} color={career.boardConfidence >= 55 ? "#6ee7b7" : "#fcd34d"} />
-            <Mini label="Mutsuz" value={`${unhappy}`} color={unhappy > 0 ? "#fca5b5" : "#6ee7b7"} />
-            <Mini label="Basın" value={press.pending.length ? `${press.pending.length} soru` : "—"} color={press.pending.length ? "#fcd34d" : "#93a0ad"} />
+            <Mini label="Taraftar" value={`${fans}`} color={fans >= 60 ? "#d0d0d0" : fans >= 40 ? "#dcdcdc" : "#9c9c9c"} />
+            <Mini label="Yönetim" value={`${career.boardConfidence}`} color={career.boardConfidence >= 55 ? "#d0d0d0" : "#dcdcdc"} />
+            <Mini label="Mutsuz" value={`${unhappy}`} color={unhappy > 0 ? "#9c9c9c" : "#d0d0d0"} />
+            <Mini label="Basın" value={press.pending.length ? `${press.pending.length} soru` : "—"} color={press.pending.length ? "#dcdcdc" : "#a6a6a6"} />
           </div>
         </section>
 
@@ -108,12 +108,12 @@ export default function Morale() {
               <button key={p.id} onClick={() => viewPlayer(p.id)} className="row-hover flex w-full items-center gap-2.5 px-4 py-2.5 text-left">
                 <Crest club={career.clubs[career.clubId]} size={20} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] text-[#e8edf2]">{p.name}</span>
-                  <span className="block text-[10px] text-[#6b7683]">
+                  <span className="block truncate text-[12px] text-[#f2f2f2]">{p.name}</span>
+                  <span className="block text-[10px] text-[#8a8a8a]">
                     {moraleLabel(p.morale).label} · form {Math.round(p.form)}
                   </span>
                 </span>
-                <span className="num text-[11.5px] font-semibold text-[#6ee7b7]">{Math.round(p.morale)}</span>
+                <span className="num text-[11.5px] font-semibold text-[#d0d0d0]">{Math.round(p.morale)}</span>
               </button>
             ))}
           </div>
@@ -132,7 +132,7 @@ export default function Morale() {
         {talk && (
           <div
             className={`pop-in ml-auto max-w-[520px] rounded-[12px] border px-3 py-1.5 text-[11px] leading-4 ${
-              talk.tone === "bad" ? "border-[#5b2733] bg-[#2a1418] text-[#fca5b5]" : "border-[#1c5442] bg-[#102b23] text-[#a7f3d0]"
+              talk.tone === "bad" ? "border-[#242424] bg-[#161616] text-[#9c9c9c]" : "border-[#2a2a2a] bg-[#181818] text-[#dcdcdc]"
             }`}
           >
             <span className="font-semibold">{talk.name}:</span> "{talk.quote}"
@@ -141,7 +141,7 @@ export default function Morale() {
       </div>
 
       {tab === "squad" ? (
-        <Panel title="Oyuncu konuşmaları" action={<span className="text-[10px] text-[#6b7683]">Moral sırası: en düşük önce</span>}>
+        <Panel title="Oyuncu konuşmaları" action={<span className="text-[10px] text-[#8a8a8a]">Moral sırası: en düşük önce</span>}>
           <div className="max-h-[calc(100vh-430px)] overflow-auto">
             <table className="grid-table">
               <thead>
@@ -159,11 +159,11 @@ export default function Morale() {
                   const mor = moraleLabel(p.morale);
                   return (
                     <tr key={p.id} className="row-hover">
-                      <td className="num text-[11px] font-semibold text-[#8a9a96]">{p.pos}</td>
+                      <td className="num text-[11px] font-semibold text-[#a4a4a4]">{p.pos}</td>
                       <td>
                         <button onClick={() => viewPlayer(p.id)} className="text-left">
-                          <span className="block whitespace-nowrap text-[12.5px] font-medium text-[#e8edf2] hover:text-[#8ff3c6]">{p.name}</span>
-                          <span className="block text-[10px] text-[#6b7683]">
+                          <span className="block whitespace-nowrap text-[12.5px] font-medium text-[#f2f2f2] hover:text-[#ededed]">{p.name}</span>
+                          <span className="block text-[10px] text-[#8a8a8a]">
                             {p.age} yaş{p.injury > 0 ? ` · sakat ${p.injury}h` : ""}
                           </span>
                         </button>
@@ -175,10 +175,10 @@ export default function Morale() {
                             <Bar value={p.morale} height={5} color={mor.color} />
                           </span>
                           <span className="w-8 text-[10.5px]" style={{ color: mor.color }}>{mor.label}</span>
-                          <span className="num text-[10.5px] text-[#7c8794]">{Math.round(p.morale)}</span>
+                          <span className="num text-[10.5px] text-[#9a9a9a]">{Math.round(p.morale)}</span>
                         </div>
                       </td>
-                      <td className="num text-right text-[11px] text-[#93a0ad]">{Math.round(p.form)}</td>
+                      <td className="num text-right text-[11px] text-[#a6a6a6]">{Math.round(p.form)}</td>
                       <td className="text-right">
                         <button className="btn btn-ghost !px-2.5 !py-1 text-[11px]" onClick={() => setSelected(p.id)}>
                           Konuş
@@ -199,7 +199,7 @@ export default function Morale() {
           >
             <div className="space-y-3 p-4">
               {press.pending.length === 0 ? (
-                <div className="rounded-[12px] border border-white/[0.06] bg-white/[0.02] p-4 text-[12px] leading-5 text-[#8b96a3]">
+                <div className="rounded-[12px] border border-white/[0.06] bg-white/[0.02] p-4 text-[12px] leading-5 text-[#a0a0a0]">
                   Şu an bekleyen soru yok. Maç oynandıktan sonra yeni basın toplantısı gelir. Cevapların moral,
                   taraftar ve yönetim güvenini etkiler.
                 </div>
@@ -207,24 +207,24 @@ export default function Morale() {
                 press.pending.map((q, qi) => (
                   <div key={q.id} className="rounded-[14px] border border-white/[0.07] bg-white/[0.02] p-3.5">
                     <div className="flex items-center gap-2">
-                      <span className="rounded-full bg-[#12332a] px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#6ee7b7]">
+                      <span className="rounded-full bg-[#1c1c1c] px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#d0d0d0]">
                         {q.topic}
                       </span>
-                      <span className="text-[10px] text-[#5c6672]">Muhabir</span>
+                      <span className="text-[10px] text-[#7e7e7e]">Muhabir</span>
                     </div>
-                    <p className="mt-2 text-[13px] font-medium leading-5 text-[#e8edf2]">{q.question}</p>
+                    <p className="mt-2 text-[13px] font-medium leading-5 text-[#f2f2f2]">{q.question}</p>
                     <div className="mt-2.5 space-y-1.5">
                       {q.answers.map((a, ai) => (
                         <button
                           key={a.label}
                           onClick={() => pressAnswer(qi, ai)}
-                          className="group flex w-full items-start gap-2.5 rounded-[11px] border border-white/[0.06] bg-black/20 p-2.5 text-left transition hover:border-[#3ddc97]/40 hover:bg-[#10241d]"
+                          className="group flex w-full items-start gap-2.5 rounded-[11px] border border-white/[0.06] bg-black/20 p-2.5 text-left transition hover:border-[#e8e8e8]/40 hover:bg-[#10241d]"
                         >
-                          <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#93a0ad] group-hover:bg-[#3ddc97]/20 group-hover:text-[#8ff3c6]">
+                          <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#a6a6a6] group-hover:bg-[#e8e8e8]/20 group-hover:text-[#ededed]">
                             {a.label}
                           </span>
-                          <span className="flex-1 text-[11.5px] leading-5 text-[#dbe3ea]">{a.text}</span>
-                          <span className="num mt-0.5 shrink-0 text-[9.5px] text-[#6b7683]">
+                          <span className="flex-1 text-[11.5px] leading-5 text-[#e6e6e6]">{a.text}</span>
+                          <span className="num mt-0.5 shrink-0 text-[9.5px] text-[#8a8a8a]">
                             moral {a.morale > 0 ? `+${a.morale}` : a.morale} · yönetim {a.board > 0 ? `+${a.board}` : a.board}
                           </span>
                         </button>
@@ -239,7 +239,7 @@ export default function Morale() {
           <div className="space-y-4">
             <Panel title="Son konuşmalar">
               {talks.length === 0 ? (
-                <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">Henüz oyuncu konuşması yok.</div>
+                <div className="px-4 py-6 text-center text-[11.5px] text-[#8a8a8a]">Henüz oyuncu konuşması yok.</div>
               ) : (
                 <div className="divide-y divide-white/[0.04]">
                   {talks.slice(0, 6).map((t, i) => {
@@ -247,13 +247,13 @@ export default function Morale() {
                     return (
                       <div key={`${t.date}-${i}`} className="px-4 py-2.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11.5px] font-medium text-[#dbe3ea]">{p?.name ?? "Oyuncu"}</span>
-                          <span className={`num text-[10.5px] font-semibold ${t.delta >= 0 ? "text-[#6ee7b7]" : "text-[#fca5b5]"}`}>
+                          <span className="text-[11.5px] font-medium text-[#e6e6e6]">{p?.name ?? "Oyuncu"}</span>
+                          <span className={`num text-[10.5px] font-semibold ${t.delta >= 0 ? "text-[#d0d0d0]" : "text-[#9c9c9c]"}`}>
                             {t.delta >= 0 ? "+" : ""}
                             {t.delta}
                           </span>
                         </div>
-                        <div className="mt-0.5 line-clamp-2 text-[10.5px] leading-4 text-[#7c8794]">"{t.message}"</div>
+                        <div className="mt-0.5 line-clamp-2 text-[10.5px] leading-4 text-[#9a9a9a]">"{t.message}"</div>
                       </div>
                     );
                   })}
@@ -263,13 +263,13 @@ export default function Morale() {
 
             <Panel title="Basın geçmişi">
               {press.history.length === 0 ? (
-                <div className="px-4 py-6 text-center text-[11.5px] text-[#6b7683]">Basın kaydı yok.</div>
+                <div className="px-4 py-6 text-center text-[11.5px] text-[#8a8a8a]">Basın kaydı yok.</div>
               ) : (
                 <div className="divide-y divide-white/[0.04]">
                   {press.history.slice(0, 4).map((h, i) => (
                     <div key={i} className="px-4 py-2.5">
-                      <div className="line-clamp-1 text-[11px] text-[#93a0ad]">{h.question}</div>
-                      <div className="mt-0.5 line-clamp-2 text-[11px] text-[#dbe3ea]">"{h.answer}"</div>
+                      <div className="line-clamp-1 text-[11px] text-[#a6a6a6]">{h.question}</div>
+                      <div className="mt-0.5 line-clamp-2 text-[11px] text-[#e6e6e6]">"{h.answer}"</div>
                     </div>
                   ))}
                 </div>
@@ -286,7 +286,7 @@ export default function Morale() {
               <Crest club={career.clubs[career.clubId]} size={30} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[14px] font-semibold text-white">{player.name}</div>
-                <div className="text-[10.5px] text-[#7c8794]">
+                <div className="text-[10.5px] text-[#9a9a9a]">
                   {player.pos} · {player.age} yaş · moral {Math.round(player.morale)} ({moraleLabel(player.morale).label})
                 </div>
               </div>
@@ -295,7 +295,7 @@ export default function Morale() {
               </button>
             </div>
 
-            <p className="mt-3 text-[11.5px] leading-5 text-[#8b96a3]">
+            <p className="mt-3 text-[11.5px] leading-5 text-[#a0a0a0]">
               Nasıl konuşmak istersin? Doğru ton moral ve form kazandırır; yanlış ton oyuncuyu kaybettirir.
             </p>
 
@@ -304,10 +304,10 @@ export default function Morale() {
                 <button
                   key={o.kind}
                   onClick={() => handleTalk(o.kind)}
-                  className="rounded-[12px] border border-white/[0.07] bg-white/[0.02] p-3 text-left transition hover:border-[#3ddc97]/50 hover:bg-[#102b23]"
+                  className="rounded-[12px] border border-white/[0.07] bg-white/[0.02] p-3 text-left transition hover:border-[#e8e8e8]/50 hover:bg-[#181818]"
                 >
-                  <div className="text-[12.5px] font-semibold text-[#e8edf2]">{o.label}</div>
-                  <div className="text-[10.5px] leading-4 text-[#7c8794]">{o.hint}</div>
+                  <div className="text-[12.5px] font-semibold text-[#f2f2f2]">{o.label}</div>
+                  <div className="text-[10.5px] leading-4 text-[#9a9a9a]">{o.hint}</div>
                 </button>
               ))}
             </div>
@@ -322,12 +322,12 @@ export default function Morale() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={() => setTalk(null)}>
           <div className="pop-in panel w-full max-w-lg p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2.5">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#2c3745] to-[#1a2129] text-[11px] font-semibold text-[#c6d1dc] ring-1 ring-white/10">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#242424] to-[#141414] text-[11px] font-semibold text-[#d4d4d4] ring-1 ring-white/10">
                 {career.manager.slice(0, 1).toUpperCase()}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="text-[12.5px] font-semibold text-white">Konuşma</div>
-                <div className="text-[10.5px] text-[#7c8794]">
+                <div className="text-[10.5px] text-[#9a9a9a]">
                   {career.manager} · {talk.name}
                 </div>
               </div>
@@ -337,15 +337,15 @@ export default function Morale() {
             </div>
 
             <div className="mt-4 space-y-2.5">
-              <div className="ml-auto max-w-[85%] rounded-[14px] rounded-br-[4px] border border-[#1c5442] bg-[#12332a] px-3.5 py-2.5">
-                <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#6ee7b7]">Sen · {TALK_OPTIONS.find((o) => o.kind === talk.kind)?.label}</div>
-                <div className="mt-0.5 text-[12.5px] leading-5 text-[#d7f7e9]">"{talk.said}"</div>
+              <div className="ml-auto max-w-[85%] rounded-[14px] rounded-br-[4px] border border-[#2a2a2a] bg-[#1c1c1c] px-3.5 py-2.5">
+                <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#d0d0d0]">Sen · {TALK_OPTIONS.find((o) => o.kind === talk.kind)?.label}</div>
+                <div className="mt-0.5 text-[12.5px] leading-5 text-[#e8e8e8]">"{talk.said}"</div>
               </div>
 
               <div className="flex items-end gap-2">
                 <Crest club={career.clubs[career.clubId]} size={26} />
                 <div className="max-w-[85%] rounded-[14px] rounded-bl-[4px] border border-white/[0.08] bg-white/[0.035] px-3.5 py-2.5">
-                  <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#8b96a3]">{talk.name}</div>
+                  <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#a0a0a0]">{talk.name}</div>
                   <div className="mt-0.5 text-[12.5px] leading-5 text-[#eef3f7]">"{talk.quote}"</div>
                 </div>
               </div>
@@ -354,12 +354,12 @@ export default function Morale() {
             {talk.delta !== 0 && (
               <div
                 className={`mt-3.5 flex items-center gap-2 rounded-[11px] border px-3 py-2 text-[11px] ${
-                  talk.delta > 0 ? "border-[#1c5442] bg-[#102b23] text-[#a7f3d0]" : "border-[#5b2733] bg-[#2a1418] text-[#fca5b5]"
+                  talk.delta > 0 ? "border-[#2a2a2a] bg-[#181818] text-[#dcdcdc]" : "border-[#242424] bg-[#161616] text-[#9c9c9c]"
                 }`}
               >
                 <Icon name="heart" size={12} />
                 Moral {talk.delta > 0 ? `+${talk.delta}` : talk.delta}
-                <span className="text-[#7c8794]">
+                <span className="text-[#9a9a9a]">
                   {talk.delta > 0 ? "· Oyuncu iyi karşıladı." : "· Oyuncu bundan hoşlanmadı."}
                 </span>
               </div>
@@ -378,8 +378,8 @@ export default function Morale() {
 function Mini({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div className="rounded-[10px] border border-white/[0.05] bg-white/[0.02] px-2.5 py-2">
-      <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#6b7683]">{label}</div>
-      <div className="num mt-0.5 truncate text-[13px] font-semibold" style={{ color: color ?? "#e8edf2" }}>
+      <div className="text-[9.5px] uppercase tracking-[0.1em] text-[#8a8a8a]">{label}</div>
+      <div className="num mt-0.5 truncate text-[13px] font-semibold" style={{ color: color ?? "#f2f2f2" }}>
         {value}
       </div>
     </div>

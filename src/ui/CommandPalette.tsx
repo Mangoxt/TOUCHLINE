@@ -98,7 +98,7 @@ export default function CommandPalette() {
     <div className="fixed inset-0 z-[60] flex justify-center bg-black/70 px-4 pt-[12vh] backdrop-blur-sm" onClick={toggle}>
       <div className="fade-up h-fit w-full max-w-[560px] overflow-hidden rounded-[16px] border border-white/[0.1] bg-[#0c1013] shadow-[0_40px_100px_-30px_rgba(0,0,0,1)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2.5 border-b border-white/[0.07] px-4 py-3">
-          <Icon name="search" size={16} className="text-[#6b7683]" />
+          <Icon name="search" size={16} className="text-[#8a8a8a]" />
           <input
             ref={inputRef}
             value={q}
@@ -106,10 +106,10 @@ export default function CommandPalette() {
             placeholder="Oyuncu veya sayfa ara…"
             className="w-full border-0 bg-transparent p-0 text-[13.5px] focus:shadow-none"
           />
-          <span className="rounded border border-white/10 px-1.5 py-0.5 text-[9.5px] text-[#6b7683]">ESC</span>
+          <span className="rounded border border-white/10 px-1.5 py-0.5 text-[9.5px] text-[#8a8a8a]">ESC</span>
         </div>
         <div className="max-h-[52vh] overflow-y-auto py-1">
-          {results.length === 0 && <div className="px-4 py-6 text-center text-[12px] text-[#6b7683]">Sonuç yok.</div>}
+          {results.length === 0 && <div className="px-4 py-6 text-center text-[12px] text-[#8a8a8a]">Sonuç yok.</div>}
           {results.map((r, i) => (
             <button
               key={`${r.kind}-${r.key}`}
@@ -127,13 +127,13 @@ export default function CommandPalette() {
               {r.kind === "player" ? (
                 <Crest club={career.players[r.key]?.clubId ? career.clubs[career.players[r.key].clubId!] : undefined} size={20} />
               ) : (
-                <span className="grid h-6 w-6 place-items-center rounded-md bg-white/[0.05] text-[#9aa6b3]">
+                <span className="grid h-6 w-6 place-items-center rounded-md bg-white/[0.05] text-[#ababab]">
                   <Icon name={r.icon} size={13} />
                 </span>
               )}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] text-[#e8edf2]">{r.label}</span>
-                <span className="block truncate text-[10px] text-[#6b7683]">{r.hint}</span>
+                <span className="block truncate text-[12.5px] text-[#f2f2f2]">{r.label}</span>
+                <span className="block truncate text-[10px] text-[#8a8a8a]">{r.hint}</span>
               </span>
               {"ca" in r && r.ca ? (
                 <span className="num text-[11px] font-semibold" style={{ color: caColor(r.ca as number) }}>
@@ -143,7 +143,7 @@ export default function CommandPalette() {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-3 border-t border-white/[0.07] px-4 py-2 text-[9.5px] text-[#5c6672]">
+        <div className="flex items-center gap-3 border-t border-white/[0.07] px-4 py-2 text-[9.5px] text-[#7e7e7e]">
           <span>↑↓ gez</span>
           <span>↵ aç</span>
           <span className="ml-auto">Touchline</span>

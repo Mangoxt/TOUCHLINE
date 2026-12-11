@@ -47,18 +47,18 @@ export default function Fixtures() {
               const ga = f.home === career.clubId ? f.ag : f.hg;
               return (
                 <tr key={f.id} className={`row-hover ${isMine && mode === "league" ? "bg-[#101d19]" : ""}`}>
-                  <td className="num text-[11px] text-[#7f918d]">{f.round}</td>
-                  <td className="num whitespace-nowrap text-[11px] text-[#a2b1ad]">{fmtDate(f.date)}</td>
+                  <td className="num text-[11px] text-[#a4a4a4]">{f.round}</td>
+                  <td className="num whitespace-nowrap text-[11px] text-[#b0b0b0]">{fmtDate(f.date)}</td>
                   <td>
                     <div className="flex items-center gap-2 whitespace-nowrap text-[12px]">
                       <Crest club={home} size={18} />
-                      <span className={home.id === career.clubId ? "font-semibold text-[#6ee7b7]" : "text-[#dbe6e3]"}>{home.name}</span>
-                      <span className="text-[10px] text-[#5d6d69]">-</span>
-                      <span className={away.id === career.clubId ? "font-semibold text-[#6ee7b7]" : "text-[#dbe6e3]"}>{away.name}</span>
+                      <span className={home.id === career.clubId ? "font-semibold text-[#d0d0d0]" : "text-[#e2e2e2]"}>{home.name}</span>
+                      <span className="text-[10px] text-[#8c8c8c]">-</span>
+                      <span className={away.id === career.clubId ? "font-semibold text-[#d0d0d0]" : "text-[#e2e2e2]"}>{away.name}</span>
                       <Crest club={away} size={18} />
                     </div>
                   </td>
-                  <td className="num text-center text-[12px] text-[#eaf2ef]">
+                  <td className="num text-center text-[12px] text-[#f0f0f0]">
                     {f.played ? `${f.hg} - ${f.ag}` : "—"}
                   </td>
                   <td>
@@ -66,14 +66,14 @@ export default function Fixtures() {
                       <span
                         className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
                         style={{
-                          background: gf > ga ? "#14532d" : gf === ga ? "#3f3f26" : "#4c1d1d",
-                          color: gf > ga ? "#86efac" : gf === ga ? "#fde68a" : "#fca5a5",
+                          background: gf > ga ? "#1f1f1f" : gf === ga ? "#3f3f26" : "#2a2a2a",
+                          color: gf > ga ? "#e4e4e4" : gf === ga ? "#dcdcdc" : "#9c9c9c",
                         }}
                       >
                         {gf > ga ? "Galibiyet" : gf === ga ? "Beraberlik" : "Yenilgi"}
                       </span>
                     ) : (
-                      <span className="text-[10px] text-[#5d6d69]">{f.played ? "Oynandı" : "Oynanacak"}</span>
+                      <span className="text-[10px] text-[#8c8c8c]">{f.played ? "Oynandı" : "Oynanacak"}</span>
                     )}
                   </td>
                 </tr>

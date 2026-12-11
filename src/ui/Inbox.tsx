@@ -23,19 +23,19 @@ export default function Inbox() {
                 markRead(m.id);
               }}
               className={`block w-full border-b border-white/[0.045] px-4 py-3 text-left transition ${
-                msg?.id === m.id ? "bg-white/[0.06] shadow-[inset_2px_0_0_#34d399]" : "row-hover"
+                msg?.id === m.id ? "bg-white/[0.06] shadow-[inset_2px_0_0_#ffffff]" : "row-hover"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className={`truncate text-[12px] ${m.read ? "text-[#98a3b1]" : "font-semibold text-white"}`}>
+                <span className={`truncate text-[12px] ${m.read ? "text-[#a8a8a8]" : "font-semibold text-white"}`}>
                   {m.from}
                 </span>
-                <span className="num shrink-0 text-[10px] text-[#6b7686]">{fmtDate(m.date).slice(0, 6)}</span>
+                <span className="num shrink-0 text-[10px] text-[#8a8a8a]">{fmtDate(m.date).slice(0, 6)}</span>
               </div>
-              <div className={`truncate text-[12px] ${m.read ? "text-[#7b8794]" : "text-[#dde5ed]"}`}>{m.subject}</div>
+              <div className={`truncate text-[12px] ${m.read ? "text-[#9a9a9a]" : "text-[#e9e9e9]"}`}>{m.subject}</div>
             </button>
           ))}
-          {career.inbox.length === 0 && <div className="p-4 text-[12px] text-[#7b8794]">Mesaj yok.</div>}
+          {career.inbox.length === 0 && <div className="p-4 text-[12px] text-[#9a9a9a]">Mesaj yok.</div>}
         </div>
       </Panel>
 
@@ -45,8 +45,8 @@ export default function Inbox() {
           action={<Pill tone={tone[msg.tone]}>{msg.from}</Pill>}
         >
           <div className="p-5">
-            <div className="num mb-3 text-[11px] text-[#7b8794]">{fmtDate(msg.date)}</div>
-            <div className="whitespace-pre-line text-[13px] leading-6 text-[#dde5ed]">{msg.body}</div>
+            <div className="num mb-3 text-[11px] text-[#9a9a9a]">{fmtDate(msg.date)}</div>
+            <div className="whitespace-pre-line text-[13px] leading-6 text-[#e9e9e9]">{msg.body}</div>
           </div>
         </Panel>
       )}

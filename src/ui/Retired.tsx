@@ -37,7 +37,7 @@ export default function Retired() {
           </div>
         </div>
 
-        <p className="mt-3 text-[12.5px] leading-6 text-[#98a3b1]">
+        <p className="mt-3 text-[12.5px] leading-6 text-[#a8a8a8]">
           {career.manager}, {fmtDate(career.date)} tarihinde {club.name} ile vedalaştı ve sahadan ayrıldı.
         </p>
 
@@ -60,7 +60,7 @@ export default function Retired() {
             Yeni kariyer
           </button>
         </div>
-        <p className="mt-3 text-[11px] leading-5 text-[#6b7683]">
+        <p className="mt-3 text-[11px] leading-5 text-[#8a8a8a]">
           "Yeni kariyer" kaydı siler ve başlangıç ekranına döner.
         </p>
       </div>

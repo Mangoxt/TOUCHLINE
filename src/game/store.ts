@@ -36,6 +36,8 @@ export type Screen =
 
 interface GameState {
   world: World | null;
+  /** clubId -> real crest URL, loaded once from data/logos.json. */
+  logos: Record<string, string>;
   career: Career | null;
   loading: boolean;
   screen: Screen;
@@ -84,6 +86,7 @@ function persist(career: Career) {
 const createGameStore = () =>
   create<GameState>((set, get) => ({
   world: null,
+  logos: {},
   career: null,
   loading: true,
   screen: "start",
@@ -111,6 +114,14 @@ const createGameStore = () =>
       }
       if (saved) ensureSpecialPlayer(saved);
       set({ world, career: saved, loading: false, screen: saved ? "home" : "start" });
+      // Club logos are optional: the game works without them.
+      const injectedLogos = (window as unknown as { __LOGOS__?: Record<string, string> }).__LOGOS__;
+      if (injectedLogos) set({ logos: injectedLogos });
+      else
+        void fetch("./data/logos.json")
+          .then((r) => (r.ok ? (r.json() as Promise<Record<string, string>>) : {}))
+          .then((logos) => set({ logos }))
+          .catch(() => undefined);
     } catch (err) {
       console.error("Could not load the game", err);
       set({ loading: false, world: null });

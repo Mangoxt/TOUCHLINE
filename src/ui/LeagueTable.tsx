@@ -40,12 +40,12 @@ export default function LeagueTable() {
                 const club = career.clubs[r.clubId];
                 const isMe = r.clubId === career.clubId;
                 return (
-                  <tr key={r.clubId} className={isMe ? "bg-[#12332a]/55" : "row-hover"}>
-                    <td className="num text-[11px] text-[#7b8794]">
+                  <tr key={r.clubId} className={isMe ? "bg-[#1c1c1c]/55" : "row-hover"}>
+                    <td className="num text-[11px] text-[#9a9a9a]">
                       <span className="inline-flex items-center gap-1">
                         <span
                           className="inline-block h-4 w-[3px] rounded"
-                          style={{ background: i < 4 ? "#34d399" : i >= rows.length - 3 ? "#ef4444" : "transparent" }}
+                          style={{ background: i < 4 ? "#ffffff" : i >= rows.length - 3 ? "#7c7c7c" : "transparent" }}
                         />
                         {i + 1}
                       </span>
@@ -53,16 +53,16 @@ export default function LeagueTable() {
                     <td>
                       <div className="flex items-center gap-2">
                         <Crest club={club} size={22} />
-                        <span className={`text-[12px] ${isMe ? "font-semibold text-[#6ee7b7]" : "text-[#e3eaf0]"}`}>{club.name}</span>
+                        <span className={`text-[12px] ${isMe ? "font-semibold text-[#d0d0d0]" : "text-[#efefef]"}`}>{club.name}</span>
                       </div>
                     </td>
-                    <td className="num text-center text-[12px] text-[#a2b1ad]">{r.pl}</td>
-                    <td className="num text-center text-[12px] text-[#a2b1ad]">{r.w}</td>
-                    <td className="num text-center text-[12px] text-[#a2b1ad]">{r.d}</td>
-                    <td className="num text-center text-[12px] text-[#a2b1ad]">{r.l}</td>
-                    <td className="num text-center text-[12px] text-[#a2b1ad]">{r.gf}</td>
-                    <td className="num text-center text-[12px] text-[#a2b1ad]">{r.ga}</td>
-                    <td className="num text-center text-[12px] text-[#8a9a96]">{r.gf - r.ga > 0 ? `+${r.gf - r.ga}` : r.gf - r.ga}</td>
+                    <td className="num text-center text-[12px] text-[#b0b0b0]">{r.pl}</td>
+                    <td className="num text-center text-[12px] text-[#b0b0b0]">{r.w}</td>
+                    <td className="num text-center text-[12px] text-[#b0b0b0]">{r.d}</td>
+                    <td className="num text-center text-[12px] text-[#b0b0b0]">{r.l}</td>
+                    <td className="num text-center text-[12px] text-[#b0b0b0]">{r.gf}</td>
+                    <td className="num text-center text-[12px] text-[#b0b0b0]">{r.ga}</td>
+                    <td className="num text-center text-[12px] text-[#a4a4a4]">{r.gf - r.ga > 0 ? `+${r.gf - r.ga}` : r.gf - r.ga}</td>
                     <td className="num text-center text-[13px] font-bold text-white">{r.pts}</td>
                     <td><FormDots form={r.form} /></td>
                   </tr>
@@ -71,23 +71,23 @@ export default function LeagueTable() {
             </tbody>
           </table>
         </div>
-        <div className="flex gap-4 px-4 py-2 text-[10px] text-[#7b8794]">
-          <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#34d399]" />Avrupa kupaları</span>
-          <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#ef4444]" />Küme düşme</span>
+        <div className="flex gap-4 px-4 py-2 text-[10px] text-[#9a9a9a]">
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#ffffff]" />Avrupa kupaları</span>
+          <span><span className="mr-1 inline-block h-2 w-2 rounded-sm bg-[#7c7c7c]" />Küme düşme</span>
         </div>
       </Panel>
 
       <Panel title="Gol krallığı">
         <div className="divide-y divide-[#16201e]">
-          {scorers.length === 0 && <div className="p-4 text-[12px] text-[#7f918d]">Henüz gol yok.</div>}
+          {scorers.length === 0 && <div className="p-4 text-[12px] text-[#a4a4a4]">Henüz gol yok.</div>}
           {scorers.map((p, i) => (
             <div key={p.id} className="flex items-center gap-2 px-4 py-2">
-              <span className="num w-4 text-[11px] text-[#5d6d69]">{i + 1}</span>
+              <span className="num w-4 text-[11px] text-[#8c8c8c]">{i + 1}</span>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-[12px] text-[#eaf2ef]">{p.name}</div>
-                <div className="truncate text-[10px] text-[#7f918d]">{p.clubId ? career.clubs[p.clubId].name : ""}</div>
+                <div className="truncate text-[12px] text-[#f0f0f0]">{p.name}</div>
+                <div className="truncate text-[10px] text-[#a4a4a4]">{p.clubId ? career.clubs[p.clubId].name : ""}</div>
               </div>
-              <span className="num text-[12px] font-semibold text-[#6ee7b7]">{p.stats.goals}</span>
+              <span className="num text-[12px] font-semibold text-[#d0d0d0]">{p.stats.goals}</span>
             </div>
           ))}
         </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGame } from "../game/store";
 import { Bar, Panel } from "./components";
 import { Icon } from "./icons";
@@ -45,26 +45,47 @@ export default function Tactics() {
   const benchList = t.bench.map((id) => career.players[id]).filter(Boolean);
   const unused = squad.filter((p) => !t.lineup.includes(p.id) && !t.bench.includes(p.id));
 
+  const misfits = f.slots
+    .map((slot, i) => ({ slot, p: career.players[t.lineup[i] ?? ""] }))
+    .filter((x) => x.p && fitFactor(x.p, x.slot.role, x.slot.line) < 0.92);
+
+  const pickFit = picking ? f.slots[picking.index] : undefined;
+  const rate = (p: GPlayer) =>
+    pickFit ? Math.round(roleRating(p, pickFit.role) * fitFactor(p, pickFit.role, pickFit.line)) : p.ca;
+
+  useEffect(() => {
+    if (!picking) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPicking(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picking]);
+
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
       <Panel
         title="Diziliş"
-        action={<span className="text-[10px] text-[#6b7683]">Oyuncuyu sahaya sürükle veya formaya tıkla</span>}
+        action={<span className="text-[10px] text-[#8a8a8a]">Oyuncuyu sahaya sürükle veya formaya tıkla</span>}
       >
         <div className="p-4">
           <div
-            className="relative mx-auto h-[min(60vh,540px)] overflow-hidden rounded-[18px] border border-[#1f3a2a] shadow-[inset_0_0_80px_rgba(0,0,0,0.6)]"
-            style={{ aspectRatio: "3 / 4", background: "repeating-linear-gradient(180deg, #0d2a20 0 7%, #0a241b 7% 14%)" }}
+            className="relative mx-auto h-[min(60vh,540px)] overflow-hidden rounded-[14px] border border-white/10 shadow-[inset_0_0_90px_rgba(0,0,0,0.75)]"
+            style={{ aspectRatio: "3 / 4", containerType: "size", background: "repeating-linear-gradient(180deg, #1b1b1b 0 7.14%, #131313 7.14% 14.28%)" }}
           >
-            <div className="pointer-events-none absolute inset-3 rounded-lg border border-[#2f5a45]/50" />
-            <div className="pointer-events-none absolute left-3 right-3 top-1/2 h-px bg-[#2f5a45]/50" />
-            <div className="pointer-events-none absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#2f5a45]/50" />
-            <div className="pointer-events-none absolute left-1/2 top-3 h-16 w-36 -translate-x-1/2 rounded-b border border-t-0 border-[#2f5a45]/50" />
-            <div className="pointer-events-none absolute bottom-3 left-1/2 h-16 w-36 -translate-x-1/2 rounded-t border border-b-0 border-[#2f5a45]/50" />
+            <div className="pointer-events-none absolute inset-3 rounded-md border border-white/20" />
+            <div className="pointer-events-none absolute inset-x-3 top-1/2 h-px bg-white/20" />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20" />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/50" />
+            <div className="pointer-events-none absolute left-1/2 top-3 h-16 w-36 -translate-x-1/2 rounded-b-md border border-t-0 border-white/20" />
+            <div className="pointer-events-none absolute bottom-3 left-1/2 h-16 w-36 -translate-x-1/2 rounded-t-md border border-b-0 border-white/20" />
+            <div className="pointer-events-none absolute bottom-3 left-1/2 h-6 w-16 -translate-x-1/2 border-x border-t border-white/15" />
+            <div className="pointer-events-none absolute top-3 left-1/2 h-6 w-16 -translate-x-1/2 border-x border-b border-white/15" />
 
+            <div className="absolute" style={{ left: "11%", right: "11%", top: "6%", bottom: "17%" }}>
             {f.slots.map((slot, i) => {
               const p = career.players[t.lineup[i] ?? ""];
-              const rr = p ? Math.round(roleRating(p, slot.role) * fitFactor(p, slot.role, slot.line)) : 0;
+              const fit = p ? fitFactor(p, slot.role, slot.line) : 1;
+              const rr = p ? Math.round(roleRating(p, slot.role) * fit) : 0;
+              const oop = !!p && fit < 0.92;
               const isDragTarget = drag !== null;
               return (
                 <div
@@ -85,28 +106,51 @@ export default function Tactics() {
                 >
                   <button
                     onClick={() => setPicking({ index: i, bench: false })}
-                    className={`group flex flex-col items-center gap-1 transition ${isDragTarget ? "scale-[1.03]" : ""}`}
+                    className={`group relative flex flex-col items-center gap-px transition ${isDragTarget ? "scale-[1.03]" : ""}`}
                   >
-                    <div
-                      className="grid h-10 w-10 place-items-center rounded-full border text-[11.5px] font-bold shadow-[0_8px_20px_-10px_rgba(0,0,0,0.9)] transition group-hover:scale-105"
-                      style={{
-                        background: p ? "#0b1a15" : "rgba(12,20,17,0.85)",
-                        borderColor: p ? caColor(rr) : isDragTarget ? "#3ddc97" : "rgba(255,255,255,0.18)",
-                        color: p ? caColor(rr) : "#5c6672",
-                        borderStyle: p ? "solid" : "dashed",
-                      }}
-                    >
-                      {p ? rr : "+"}
+                    <div className="relative">
+                      <div
+                        className="grid h-7 w-7 place-items-center rounded-full border text-[10px] font-bold leading-none shadow-[0_8px_20px_-10px_rgba(0,0,0,0.9)] transition group-hover:scale-105"
+                        style={{
+                          background: p ? "#0c0c0c" : "rgba(14,14,14,0.85)",
+                          borderColor: p ? caColor(rr) : isDragTarget ? "#e8e8e8" : "rgba(255,255,255,0.18)",
+                          color: p ? caColor(rr) : "#7e7e7e",
+                          borderStyle: p ? "solid" : "dashed",
+                        }}
+                      >
+                        {p ? rr : "+"}
+                      </div>
+                      {oop && (
+                        <span
+                          title={`Pozisyon dışı · %${Math.round(fit * 100)} uyum`}
+                          className="absolute -right-[7px] -top-[3px] grid h-[13px] w-[13px] place-items-center rounded-full border border-white/50 bg-[#0b0b0b] text-[8px] font-bold leading-none text-white"
+                        >
+                          !
+                        </span>
+                      )}
                     </div>
-                    <div className="max-w-[92px] truncate rounded bg-black/55 px-1.5 text-[9.5px] font-medium text-[#e8edf2]">
+                    <div className="max-w-[60px] truncate whitespace-nowrap rounded bg-black/55 px-1 text-[9px] font-medium leading-[12px] text-[#f2f2f2] sm:max-w-[78px] sm:text-[9px]">
                       {p ? p.name.split(" ").slice(-1)[0] : slot.role}
                     </div>
-                    <div className="text-[8px] uppercase tracking-wider text-[#8fb3a4]">{slot.role}</div>
+                    <div className="text-[8px] uppercase leading-[10px] tracking-wider text-[#9a9a9a]">{slot.role}</div>
                   </button>
                 </div>
               );
             })}
+            </div>
           </div>
+
+          {misfits.length > 0 && (
+            <div className="mt-3 flex items-start gap-2 rounded-[11px] border border-white/[0.08] bg-white/[0.03] px-2.5 py-2">
+              <span className="mt-[1px] grid h-4 w-4 shrink-0 place-items-center rounded-full border border-white/45 text-[9px] font-bold leading-none text-white">
+                !
+              </span>
+              <div className="text-[10.5px] leading-snug text-[#b4b4b4]">
+                <span className="text-[#e8e8e8]">{misfits.length} oyuncu pozisyon dışı:</span>{" "}
+                {misfits.map((x) => `${x.p!.name.split(" ").slice(-1)[0]} (${x.slot.role})`).join(", ")}
+              </div>
+            </div>
+          )}
 
           <div className="mt-4 grid grid-cols-4 gap-2">
             {[
@@ -116,7 +160,7 @@ export default function Tactics() {
               ["Kaleci", strength.gk],
             ].map(([label, v]) => (
               <div key={label as string} className="rounded-[11px] border border-white/[0.06] bg-white/[0.02] px-2 py-2 text-center">
-                <div className="text-[9px] uppercase tracking-wider text-[#6b7683]">{label}</div>
+                <div className="text-[9px] uppercase tracking-wider text-[#8a8a8a]">{label}</div>
                 <div className="num mt-0.5 text-[15px] font-bold" style={{ color: caColor(v as number) }}>{Math.round(v as number)}</div>
                 <Bar value={v as number} color={caColor(v as number)} height={3} />
               </div>
@@ -140,8 +184,8 @@ export default function Tactics() {
                     }}
                     className={`rounded-lg border px-2 py-1 text-[11px] transition ${
                       fm.id === t.formation
-                        ? "border-[#3ddc97]/60 bg-[#12332a] text-[#6ee7b7]"
-                        : "border-white/[0.07] text-[#93a0ad] hover:bg-white/[0.05] hover:text-white"
+                        ? "border-[#e8e8e8]/60 bg-[#1c1c1c] text-[#d0d0d0]"
+                        : "border-white/[0.07] text-[#a6a6a6] hover:bg-white/[0.05] hover:text-white"
                     }`}
                   >
                     {fm.name}
@@ -153,7 +197,7 @@ export default function Tactics() {
             <div>
               <div className="label mb-1 flex justify-between">
                 <span>Zihniyet</span>
-                <span className="text-[#6ee7b7]">{MENTALITIES[t.mentality]}</span>
+                <span className="text-[#d0d0d0]">{MENTALITIES[t.mentality]}</span>
               </div>
               <input
                 type="range"
@@ -177,7 +221,7 @@ export default function Tactics() {
                           ? "Tempo"
                           : "Genişlik"}
                   </span>
-                  <span className="num text-[#93a0ad]">{t[key]}</span>
+                  <span className="num text-[#a6a6a6]">{t[key]}</span>
                 </div>
                 <input
                   type="range"
@@ -203,7 +247,7 @@ export default function Tactics() {
           </div>
         </Panel>
 
-        <Panel title="Yedekler" action={<span className="text-[10px] text-[#6b7683]">8 kişilik</span>}>
+        <Panel title="Yedekler" action={<span className="text-[10px] text-[#8a8a8a]">8 kişilik</span>}>
           <div className="divide-y divide-white/[0.04]">
             {Array.from({ length: 8 }).map((_, idx) => {
               const p = benchList[idx];
@@ -215,8 +259,8 @@ export default function Tactics() {
                   onClick={() => setPicking({ index: idx, bench: true })}
                   className="row-hover flex cursor-pointer items-center gap-2 px-3 py-1.5"
                 >
-                  <span className="num w-3 text-[10px] text-[#5c6672]">{idx + 1}</span>
-                  <span className="flex-1 truncate text-[11.5px] text-[#dbe3ea]">{p?.name ?? <span className="text-[#5c6672]">Boş</span>}</span>
+                  <span className="num w-3 text-[10px] text-[#7e7e7e]">{idx + 1}</span>
+                  <span className="flex-1 truncate text-[11.5px] text-[#e6e6e6]">{p?.name ?? <span className="text-[#7e7e7e]">Boş</span>}</span>
                   {p && <span className="num text-[10.5px]" style={{ color: caColor(p.ca) }}>{p.ca}</span>}
                 </div>
               );
@@ -224,7 +268,7 @@ export default function Tactics() {
           </div>
         </Panel>
 
-        <Panel title="Kadro" action={<span className="text-[10px] text-[#6b7683]">Sahaya sürükle</span>}>
+        <Panel title="Kadro" action={<span className="text-[10px] text-[#8a8a8a]">Sahaya sürükle</span>}>
           <div className="max-h-[280px] overflow-y-auto divide-y divide-white/[0.04]">
             {[...unused, ...benchList].map((p) => (
               <div
@@ -238,13 +282,13 @@ export default function Tactics() {
                 onClick={() => viewPlayer(p.id)}
                 className="row-hover flex cursor-grab items-center gap-2 px-3 py-1.5"
               >
-                <span className="num w-6 text-[9.5px] font-semibold uppercase text-[#7c8794]">{p.pos}</span>
-                <span className="flex-1 truncate text-[11.5px] text-[#dbe3ea]">{p.name}</span>
-                <span className="num text-[10px] text-[#6b7683]">{Math.round(condition(p) * 100)}%</span>
+                <span className="num w-6 text-[9.5px] font-semibold uppercase text-[#9a9a9a]">{p.pos}</span>
+                <span className="flex-1 truncate text-[11.5px] text-[#e6e6e6]">{p.name}</span>
+                <span className="num text-[10px] text-[#8a8a8a]">{Math.round(condition(p) * 100)}%</span>
                 <span className="num text-[11px] font-semibold" style={{ color: caColor(p.ca) }}>{p.ca}</span>
               </div>
             ))}
-            {unused.length === 0 && <div className="px-3 py-4 text-center text-[11px] text-[#6b7683]">Herkes kadro listesinde.</div>}
+            {unused.length === 0 && <div className="px-3 py-4 text-center text-[11px] text-[#8a8a8a]">Herkes kadro listesinde.</div>}
           </div>
         </Panel>
       </div>
@@ -252,19 +296,34 @@ export default function Tactics() {
       {picking && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" onClick={() => setPicking(null)}>
           <div className="fade-up h-full w-[380px] border-l border-white/[0.08] bg-[#0a0d10] p-4" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex items-start justify-between gap-2">
               <div>
                 <div className="label">{picking.bench ? "Yedek" : "Saha"}</div>
                 <div className="display text-[14px] font-semibold text-white">
                   {picking.bench ? `${picking.index + 1}. yedek` : `${f.slots[picking.index]?.role} · ${f.slots[picking.index]?.line}`}
                 </div>
+                {!picking.bench && (
+                  <div className="mt-0.5 text-[10px] text-[#8a8a8a]">
+                    Şu an: {career.players[t.lineup[picking.index] ?? ""]?.name ?? "boş"}
+                  </div>
+                )}
               </div>
-              <button className="btn btn-quiet" onClick={() => setPicking(null)}>
+              <button className="btn btn-quiet" onClick={() => setPicking(null)} title="Kapat (Esc)">
                 <Icon name="x" size={15} />
               </button>
             </div>
-            <div className="max-h-[calc(100vh-120px)] overflow-y-auto">
-              {candidates.map((p) => (
+            <div className="mb-2 grid grid-cols-[18px_1fr_42px_42px_22px] gap-1 px-2 text-[8px] uppercase tracking-wider text-[#6f6f6f]">
+              <span />
+              <span>Oyuncu</span>
+              <span className="text-right">Kond.</span>
+              <span className="text-right">{picking.bench ? "CA" : "Puan"}</span>
+              <span />
+            </div>
+            <div className="max-h-[calc(100vh-150px)] overflow-y-auto">
+              {candidates.map((p, idx) => {
+                const fit = pickFit ? fitFactor(p, pickFit.role, pickFit.line) : 1;
+                const inXI = t.lineup.includes(p.id);
+                return (
                 <button
                   key={p.id}
                   onClick={() => {
@@ -286,14 +345,23 @@ export default function Tactics() {
                     }
                     setPicking(null);
                   }}
-                  className="row-hover flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left"
+                  className="row-hover grid w-full grid-cols-[18px_1fr_42px_42px_22px] items-center gap-1 rounded-lg px-2 py-2 text-left"
                 >
-                  <span className="num w-6 text-[10px] font-semibold uppercase text-[#7c8794]">{p.pos}</span>
-                  <span className="flex-1 truncate text-[12px] text-[#e8edf2]">{p.name}</span>
-                  <span className="num text-[10px] text-[#6b7683]">{Math.round(condition(p) * 100)}%</span>
-                  <span className="num text-[11.5px] font-semibold" style={{ color: caColor(p.ca) }}>{p.ca}</span>
+                  <span className="num text-[9.5px] font-semibold uppercase text-[#9a9a9a]">{p.pos}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12px] text-[#f2f2f2]">{p.name}</span>
+                    <span className="text-[8.5px] uppercase tracking-wider text-[#7e7e7e]">
+                      {inXI ? "İlk 11" : t.bench.includes(p.id) ? "Yedek" : "Kadro dışı"}
+                      {fit < 0.92 ? ` · %${Math.round(fit * 100)} uyum` : ""}
+                      {p.injury > 0 ? " · Sakat" : ""}
+                    </span>
+                  </span>
+                  <span className="num text-right text-[10px] text-[#8a8a8a]">{Math.round(condition(p) * 100)}%</span>
+                  <span className="num text-right text-[11.5px] font-semibold" style={{ color: caColor(rate(p)) }}>{rate(p)}</span>
+                  <span className="text-[8px] font-bold text-[#e8e8e8]">{idx === 0 ? "★" : ""}</span>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

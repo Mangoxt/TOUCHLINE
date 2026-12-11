@@ -18,8 +18,8 @@ export default function SeasonEnd() {
       <div className="mx-auto max-w-xl">
         <div className="panel p-7 text-center">
           <div className="label">Sezon {career.season}/{(career.season + 1) % 100}</div>
-          <h1 className="display mt-2 text-[26px] font-bold text-[#fca5b5]">Yollar ayrıldı</h1>
-          <p className="mx-auto mt-2 max-w-sm text-[12.5px] leading-6 text-[#9fb0ac]">
+          <h1 className="display mt-2 text-[26px] font-bold text-[#9c9c9c]">Yollar ayrıldı</h1>
+          <p className="mx-auto mt-2 max-w-sm text-[12.5px] leading-6 text-[#b2b2b2]">
             Yönetim güveni {career.boardConfidence}% seviyesine düştü. {career.clubs[career.clubId].name} kulübü
             sözleşmeni sonlandırdı. Yeni bir kariyer başlatabilirsin.
           </p>
@@ -34,11 +34,11 @@ export default function SeasonEnd() {
       <div className="panel p-6 text-center">
         <div className="label">Sezon {career.season}/{(career.season + 1) % 100} tamamlandı</div>
         <h1 className="mt-1 text-3xl font-bold text-white">{career.clubs[career.clubId].name}</h1>
-        <p className="num mt-2 text-[13px] text-[#9fb0ac]">
+        <p className="num mt-2 text-[13px] text-[#b2b2b2]">
           {career.leagues[career.leagueId].name} liginde {pos > 0 ? `${pos}.` : "—"} sırada bitirdin. {verdict}
         </p>
         {champion && (
-          <p className="mt-1 text-[12px] text-[#6ee7b7]">
+          <p className="mt-1 text-[12px] text-[#d0d0d0]">
             Şampiyon: {career.clubs[champion.clubId].name} ({champion.pts} puan)
           </p>
         )}
@@ -67,7 +67,7 @@ export default function SeasonEnd() {
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.clubId} className={r.clubId === career.clubId ? "bg-[#11241d]" : ""}>
-                  <td className="num text-[11px] text-[#7f918d]">{i + 1}</td>
+                  <td className="num text-[11px] text-[#a4a4a4]">{i + 1}</td>
                   <td>
                     <div className="flex items-center gap-2">
                       <Crest club={career.clubs[r.clubId]} size={18} />

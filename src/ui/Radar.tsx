@@ -33,10 +33,10 @@ export default function Radar({ player, size = 210 }: { player: GPlayer; size?: 
         const [x, y] = point(i, 100);
         return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />;
       })}
-      <polygon points={poly} fill="rgba(61,220,151,0.16)" stroke="#3ddc97" strokeWidth="1.6" strokeLinejoin="round" />
+      <polygon points={poly} fill="rgba(255,255,255,0.14)" stroke="#e8e8e8" strokeWidth="1.6" strokeLinejoin="round" />
       {values.map((v, i) => {
         const [x, y] = point(i, v);
-        return <circle key={i} cx={x} cy={y} r="2.4" fill="#8ff3c6" />;
+        return <circle key={i} cx={x} cy={y} r="2.4" fill="#ededed" />;
       })}
       {labels.map((l, i) => {
         const [x, y] = point(i, 118);
@@ -47,7 +47,7 @@ export default function Radar({ player, size = 210 }: { player: GPlayer; size?: 
             y={y}
             textAnchor={Math.abs(x - cx) < 6 ? "middle" : x > cx ? "start" : "end"}
             dominantBaseline="middle"
-            fill="#7c8794"
+            fill="#9a9a9a"
             fontSize="8.5"
             letterSpacing="0.4"
           >

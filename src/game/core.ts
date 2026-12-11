@@ -42,20 +42,20 @@ export const wageFor = (ca: number, age: number) =>
 
 /** CA colour band, FM style. */
 export function caColor(ca: number) {
-  if (ca >= 85) return "#2dd4bf";
-  if (ca >= 80) return "#4ade80";
-  if (ca >= 74) return "#a3e635";
-  if (ca >= 68) return "#facc15";
-  if (ca >= 60) return "#fb923c";
-  return "#f87171";
+  if (ca >= 85) return "#ffffff";
+  if (ca >= 80) return "#ececec";
+  if (ca >= 74) return "#d2d2d2";
+  if (ca >= 68) return "#b4b4b4";
+  if (ca >= 60) return "#969696";
+  return "#787878";
 }
 
 export function moraleLabel(m: number) {
-  if (m >= 85) return { label: "Mükemmel", color: "#4ade80" };
-  if (m >= 70) return { label: "İyi", color: "#a3e635" };
-  if (m >= 55) return { label: "Orta", color: "#facc15" };
-  if (m >= 40) return { label: "Düşük", color: "#fb923c" };
-  return { label: "Çok kötü", color: "#f87171" };
+  if (m >= 85) return { label: "Mükemmel", color: "#ffffff" };
+  if (m >= 70) return { label: "İyi", color: "#e2e2e2" };
+  if (m >= 55) return { label: "Orta", color: "#b8b8b8" };
+  if (m >= 40) return { label: "Düşük", color: "#949494" };
+  return { label: "Çok kötü", color: "#787878" };
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);

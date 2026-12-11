@@ -27,7 +27,7 @@ export function CaBadge({ ca, size = 26 }: { ca: number; size?: number }) {
 export function Bar({
   value,
   max = 100,
-  color = "#34d399",
+  color = "#ffffff",
   height = 5,
 }: {
   value: number;
@@ -71,7 +71,7 @@ export function Panel({
         <header className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3">
           <div className="min-w-0">
             <div className="truncate text-[12.5px] font-semibold tracking-tight text-white">{title}</div>
-            {subtitle && <div className="truncate text-[10.5px] text-[#7b8794]">{subtitle}</div>}
+            {subtitle && <div className="truncate text-[10.5px] text-[#9a9a9a]">{subtitle}</div>}
           </div>
           {action}
         </header>
@@ -90,10 +90,10 @@ export function Pill({
 }) {
   const tones: Record<string, string> = {
     neutral: "border-white/[0.09] bg-white/[0.055] text-[#a3aebb]",
-    good: "border-[#1d5a45] bg-[#10342a] text-[#6ee7b7]",
-    bad: "border-[#5d2a34] bg-[#3a1a20] text-[#fca5b5]",
-    warn: "border-[#5d4c20] bg-[#382f16] text-[#fcd34d]",
-    mint: "border-[#1c5544] bg-[#0f2b22] text-[#3ddc97]",
+    good: "border-[#2e2e2e] bg-[#1a1a1a] text-[#d0d0d0]",
+    bad: "border-[#3a3a3a] bg-[#1a1a1a] text-[#9c9c9c]",
+    warn: "border-[#2a2a2a] bg-[#1c1c1c] text-[#dcdcdc]",
+    mint: "border-[#2a2a2a] bg-[#181818] text-[#e8e8e8]",
   };
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-[2px] text-[10px] font-semibold ${tones[tone]}`}>
@@ -114,7 +114,7 @@ export function TextButton({
   return (
     <button
       onClick={onClick}
-      className="group inline-flex items-center gap-1 text-[11px] font-medium text-[#7b8794] transition hover:text-[#3ddc97]"
+      className="group inline-flex items-center gap-1 text-[11px] font-medium text-[#9a9a9a] transition hover:text-[#e8e8e8]"
     >
       {children}
       {icon && (
@@ -142,7 +142,7 @@ export function Ring({
   const stroke = thickness ?? Math.max(3, size * 0.062);
   const r = (size - stroke - 2) / 2;
   const c = 2 * Math.PI * r;
-  const color = value >= 66 ? "#34d399" : value >= 40 ? "#f5b757" : "#f2708a";
+  const color = value >= 66 ? "#ffffff" : value >= 40 ? "#c8c8c8" : "#8a8a8a";
   const id = `ring-${Math.round(value)}-${size}`;
   return (
     <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
@@ -175,7 +175,7 @@ export function Ring({
           {Math.round(value)}
         </div>
         {label && (
-          <div className="mt-0.5 text-[7.5px] font-semibold uppercase tracking-[0.12em] text-[#8593a0]">{label}</div>
+          <div className="mt-0.5 text-[7.5px] font-semibold uppercase tracking-[0.12em] text-[#8a8a8a]">{label}</div>
         )}
       </div>
     </div>
@@ -193,8 +193,8 @@ export function FormDots({ form, size = 17 }: { form: ("W" | "D" | "L")[]; size?
             width: size,
             height: size,
             fontSize: size * 0.5,
-            background: f === "W" ? "rgba(52,211,153,0.16)" : f === "D" ? "rgba(245,183,87,0.16)" : "rgba(242,112,138,0.16)",
-            color: f === "W" ? "#6ee7b7" : f === "D" ? "#fcd34d" : "#fca5b5",
+            background: f === "W" ? "rgba(255,255,255,0.16)" : f === "D" ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.08)",
+            color: f === "W" ? "#d0d0d0" : f === "D" ? "#dcdcdc" : "#9c9c9c",
           }}
         >
           {f}
@@ -205,7 +205,7 @@ export function FormDots({ form, size = 17 }: { form: ("W" | "D" | "L")[]; size?
 }
 
 export function EmptyState({ text }: { text: string }) {
-  return <div className="px-4 py-8 text-center text-[12px] text-[#6b7686]">{text}</div>;
+  return <div className="px-4 py-8 text-center text-[12px] text-[#8a8a8a]">{text}</div>;
 }
 
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -231,11 +231,11 @@ export function Stat({
 }) {
   return (
     <div className="tile px-3 py-2.5">
-      <div className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[#6b7686]">{label}</div>
+      <div className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[#8a8a8a]">{label}</div>
       <div className="num mt-0.5 truncate text-[14px] font-semibold" style={{ color: color ?? "#f2f5f8" }}>
         {value}
       </div>
-      {hint && <div className="truncate text-[10px] text-[#6b7686]">{hint}</div>}
+      {hint && <div className="truncate text-[10px] text-[#8a8a8a]">{hint}</div>}
     </div>
   );
 }
@@ -259,7 +259,7 @@ export function ClubRow({
       className={`row-hover flex w-full items-center gap-2.5 px-3 py-2 text-left ${onClick ? "cursor-pointer" : ""}`}
     >
       <Badge club={club} size={20} />
-      <span className="min-w-0 flex-1 truncate text-[12px] text-[#dde5ed]">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-[12px] text-[#e9e9e9]">{name}</span>
       {trailing}
     </Tag>
   );

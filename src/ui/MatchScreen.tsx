@@ -171,14 +171,16 @@ export default function MatchScreen() {
   }, [live]);
 
   if (!live) {
-    return <div className="panel p-6 text-[13px] text-[#8b96a3]">Maç yüklenmedi. Devam düğmesine bas.</div>;
+    return <div className="panel p-6 text-[13px] text-[#a0a0a0]">Maç yüklenmedi. Devam düğmesine bas.</div>;
   }
 
   const home = career.clubs[live.home];
   const away = career.clubs[live.away];
   const visible = live.events.filter((e) => e.min <= minute);
   const userHome = live.home === career.clubId;
-  const awayColor = similarColor(home.colors[0], away.colors[0]) ? away.colors[1] : away.colors[0];
+  // Monochrome theme: both sides use white and grey, never club colours.
+  const homeColor = "#ededed";
+  const awayColor = "#9a9a9a";
   const homeT = career.tactics[live.home];
   const awayT = career.tactics[live.away];
 
@@ -216,8 +218,7 @@ export default function MatchScreen() {
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-44"
           style={{
-            background: `radial-gradient(820px 210px at 50% -60px, ${home.colors[0]}44, transparent 70%),
-              radial-gradient(820px 210px at 50% -60px, ${awayColor}28, transparent 78%)`,
+            background: `radial-gradient(820px 210px at 50% -60px, rgba(255,255,255,0.07), transparent 70%)`,
           }}
         />
 
@@ -225,12 +226,12 @@ export default function MatchScreen() {
           <div className="flex flex-1 items-center justify-end gap-3">
             <div className="min-w-0 text-right">
               <div className="truncate text-[15px] font-semibold tracking-tight text-white sm:text-[17px]">{home.name}</div>
-              <div className="mt-0.5 truncate text-[9.5px] uppercase tracking-[0.16em] text-[#7c8794]">
+              <div className="mt-0.5 truncate text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a]">
                 Ev · {homeT.formation}
               </div>
             </div>
             <div className="relative shrink-0">
-              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: `${home.colors[0]}66` }} />
+              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: "rgba(255,255,255,0.12)" }} />
               <Crest club={home} size={52} />
             </div>
           </div>
@@ -241,12 +242,12 @@ export default function MatchScreen() {
               <span className="text-[20px] font-medium text-[#39424c]">:</span>
               <span>{score[1]}</span>
             </div>
-            <div className="num mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-black/35 px-3 py-1 text-[10.5px] font-semibold text-[#6ee7b7]">
+            <div className="num mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-black/35 px-3 py-1 text-[10.5px] font-semibold text-[#d0d0d0]">
               {minute >= 90 || minute === 45 || !started ? (
                 phase
               ) : (
                 <>
-                  <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#3ddc97]" />
+                  <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#e8e8e8]" />
                   {minute}' · {phase}
                 </>
               )}
@@ -255,12 +256,12 @@ export default function MatchScreen() {
 
           <div className="flex flex-1 items-center gap-3">
             <div className="relative shrink-0">
-              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: `${awayColor}66` }} />
+              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: "rgba(255,255,255,0.10)" }} />
               <Crest club={away} size={52} />
             </div>
             <div className="min-w-0">
               <div className="truncate text-[15px] font-semibold tracking-tight text-white sm:text-[17px]">{away.name}</div>
-              <div className="mt-0.5 truncate text-[9.5px] uppercase tracking-[0.16em] text-[#7c8794]">
+              <div className="mt-0.5 truncate text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a]">
                 Deplasman · {awayT.formation}
               </div>
             </div>
@@ -273,26 +274,26 @@ export default function MatchScreen() {
               className="h-full rounded-full transition-[width] duration-700"
               style={{
                 width: `${momentum}%`,
-                background: "linear-gradient(90deg, #2bc98a, #8ff3c6)",
-                boxShadow: "0 0 12px rgba(61,220,151,0.45)",
+                background: "linear-gradient(90deg, #c4c4c4, #ededed)",
+                boxShadow: "0 0 12px rgba(255,255,255,0.35)",
               }}
             />
           </div>
-          <div className="mt-1.5 flex justify-between text-[9px] uppercase tracking-[0.14em] text-[#5c6672]">
+          <div className="mt-1.5 flex justify-between text-[9px] uppercase tracking-[0.14em] text-[#7e7e7e]">
             <span>Momentum</span>
             <span className="num">%{momentum}</span>
           </div>
         </div>
 
-        <div className="relative border-t border-white/[0.06] bg-[#050907] p-2 sm:p-3" style={{ aspectRatio: "1.42", maxHeight: "min(62vh, 580px)" }}>
-          <div className="h-full overflow-hidden rounded-[18px] ring-1 ring-white/[0.05]">
+        <div className="relative flex justify-center border-t border-white/[0.06] bg-[#070707] p-2 sm:p-3" style={{ height: "min(64vh, 600px)" }}>
+          <div className="h-full max-w-full overflow-hidden rounded-[18px] ring-1 ring-white/[0.05]" style={{ aspectRatio: "105 / 68" }}>
             <Pitch2D
               homeSlots={formationById(homeT.formation).slots}
               awaySlots={formationById(awayT.formation).slots}
-              homeColor={home.colors[0]}
+              homeColor={homeColor}
               awayColor={awayColor}
-              homeAccent={home.colors[1]}
-              awayAccent={away.colors[1]}
+              homeAccent="#ffffff"
+              awayAccent="#cfcfcf"
               action={action}
               minute={minute}
               speed={speed}
@@ -302,23 +303,23 @@ export default function MatchScreen() {
           </div>
 
           {!started && (
-            <div className="absolute inset-2 grid place-items-center rounded-[18px] bg-[#040807]/85 backdrop-blur-[3px] sm:inset-3">
+            <div className="absolute inset-2 grid place-items-center rounded-[18px] bg-[#060606]/85 backdrop-blur-[3px] sm:inset-3">
               <div className="pop-in max-w-[440px] px-6 text-center">
                 <div className="label">Maç öncesi · {live.addedTime > 0 ? "Hazır" : "Hazır"}</div>
                 <div className="mt-2 flex items-center justify-center gap-5">
                   <div className="text-center">
                     <Crest club={home} size={44} />
                     <div className="mt-1.5 max-w-[120px] truncate text-[12px] font-semibold text-white">{home.name}</div>
-                    <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#7c8794]">{homeT.formation}</div>
+                    <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#9a9a9a]">{homeT.formation}</div>
                   </div>
-                  <div className="display text-[16px] font-bold text-[#4a5460]">VS</div>
+                  <div className="display text-[16px] font-bold text-[#6e6e6e]">VS</div>
                   <div className="text-center">
                     <Crest club={away} size={44} />
                     <div className="mt-1.5 max-w-[120px] truncate text-[12px] font-semibold text-white">{away.name}</div>
-                    <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#7c8794]">{awayT.formation}</div>
+                    <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#9a9a9a]">{awayT.formation}</div>
                   </div>
                 </div>
-                <div className="mt-3 text-[11.5px] text-[#93a0ad]">
+                <div className="mt-3 text-[11.5px] text-[#a6a6a6]">
                   {home.stadium || home.name} · Hakem {referee}
                 </div>
                 <button
@@ -336,13 +337,13 @@ export default function MatchScreen() {
 
           {flash && started && (
             <div className="pointer-events-none absolute inset-2 grid place-items-center overflow-hidden rounded-[18px] sm:inset-3">
-              <div className="goal-flash absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(12,40,30,0.42),rgba(4,10,8,0.12))]" />
+              <div className="goal-flash absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(60,60,60,0.42),rgba(10,10,10,0.12))]" />
               <div className="goal-flash relative px-6 text-center">
-                <div className="goal-word display text-[46px] font-extrabold tracking-tight text-[#b9ffe0] drop-shadow-[0_0_46px_rgba(61,220,151,0.8)] sm:text-[58px]">
+                <div className="goal-word display text-[46px] font-extrabold tracking-tight text-[#f5f5f5] drop-shadow-[0_0_46px_rgba(255,255,255,0.6)] sm:text-[58px]">
                   GOL!
                 </div>
                 <div className="goal-score display num mt-0.5 text-[22px] font-bold tracking-tight text-white sm:text-[26px]">
-                  {flashScore[0]} <span className="text-[#4f6b60]">–</span> {flashScore[1]}
+                  {flashScore[0]} <span className="text-[#5e5e5e]">–</span> {flashScore[1]}
                 </div>
                 <div className="mx-auto mt-2 max-w-[420px] text-[12.5px] leading-5 text-white/90">{flash}</div>
               </div>
@@ -351,24 +352,24 @@ export default function MatchScreen() {
 
           {minute === 45 && started && (
             <div className="pointer-events-none absolute inset-x-2 top-2 grid place-items-center sm:inset-x-3 sm:top-3">
-              <div className="pop-in flex items-center gap-3 rounded-full border border-white/10 bg-[#0b0f12]/92 px-5 py-2 shadow-2xl backdrop-blur">
+              <div className="pop-in flex items-center gap-3 rounded-full border border-white/10 bg-[#0d0d0d]/92 px-5 py-2 shadow-2xl backdrop-blur">
                 <span className="label">İlk yarı</span>
                 <span className="display num text-lg font-bold text-white">
                   {score[0]} - {score[1]}
                 </span>
-                <span className="text-[10.5px] text-[#8b96a3]">İkinci yarı birazdan</span>
+                <span className="text-[10.5px] text-[#a0a0a0]">İkinci yarı birazdan</span>
               </div>
             </div>
           )}
 
           {minute >= 90 && settled && (
             <div className="absolute inset-2 grid place-items-center rounded-[18px] bg-black/65 backdrop-blur-[3px] sm:inset-3">
-              <div className="pop-in max-w-[440px] rounded-[20px] border border-white/[0.08] bg-[#0b0f12]/95 px-8 py-6 text-center shadow-[0_40px_90px_-40px_rgba(0,0,0,1)]">
+              <div className="pop-in max-w-[440px] rounded-[20px] border border-white/[0.08] bg-[#0d0d0d]/95 px-8 py-6 text-center shadow-[0_40px_90px_-40px_rgba(0,0,0,1)]">
                 <div className="label">Maç sonu · 90+{live.addedTime}</div>
                 <div className="display num mt-1 text-3xl font-bold text-white">
                   {score[0]} - {score[1]}
                 </div>
-                <div className="mt-1 text-[11.5px] text-[#8b96a3]">
+                <div className="mt-1 text-[11.5px] text-[#a0a0a0]">
                   {userHome
                     ? score[0] > score[1]
                       ? "Kazandın"
@@ -382,10 +383,10 @@ export default function MatchScreen() {
                         : "Kaybettin"}
                 </div>
                 {motmPlayer && (
-                  <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#1c5544] bg-[#0f2b22] px-3 py-1.5">
-                    <Icon name="starFilled" size={12} className="text-[#f5c451]" />
-                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#7c8794]">Maçın adamı</span>
-                    <span className="text-[12px] font-semibold text-[#8ff3c6]">{motmPlayer.name}</span>
+                  <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#2a2a2a] bg-[#181818] px-3 py-1.5">
+                    <Icon name="starFilled" size={12} className="text-[#d6d6d6]" />
+                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#9a9a9a]">Maçın adamı</span>
+                    <span className="text-[12px] font-semibold text-[#ededed]">{motmPlayer.name}</span>
                     <span className="num text-[11px] font-bold text-white">{live.ratings.home[motmPlayer.id] ?? live.ratings.away[motmPlayer.id]}</span>
                   </div>
                 )}
@@ -432,11 +433,11 @@ export default function MatchScreen() {
           >
             <Icon name={mute ? "x" : "bell"} size={12} />
           </button>
-          <span className="ml-1 hidden items-center gap-1.5 text-[10.5px] text-[#6b7683] sm:flex">
+          <span className="ml-1 hidden items-center gap-1.5 text-[10.5px] text-[#8a8a8a] sm:flex">
             <Icon name="user" size={11} />
             {live.attendance.toLocaleString("tr-TR")} seyirci
           </span>
-          <span className="ml-auto hidden text-[10.5px] text-[#6b7683] md:block">
+          <span className="ml-auto hidden text-[10.5px] text-[#8a8a8a] md:block">
             {shortName(home.name)} vs {shortName(away.name)} · {fmtDate(career.date)}
           </span>
           <button
@@ -469,8 +470,8 @@ export default function MatchScreen() {
                 </button>
               ))}
             </div>
-            <span className="ml-auto flex items-center gap-1.5 text-[10px] text-[#6b7683]">
-              <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#3ddc97]" />
+            <span className="ml-auto flex items-center gap-1.5 text-[10px] text-[#8a8a8a]">
+              <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#e8e8e8]" />
               CANLI
             </span>
           </div>
@@ -478,7 +479,7 @@ export default function MatchScreen() {
           {tab === "commentary" && (
             <div className="max-h-[320px] min-h-[220px] overflow-y-auto p-2">
               {visible.length === 0 && (
-                <div className="px-3 py-8 text-center text-[11.5px] text-[#6b7683]">
+                <div className="px-3 py-8 text-center text-[11.5px] text-[#8a8a8a]">
                   Maçı başlatmak için yukarıdaki düğmeye bas.
                 </div>
               )}
@@ -486,11 +487,11 @@ export default function MatchScreen() {
                 <div
                   key={`${e.min}-${i}`}
                   className={`pop-in flex gap-2.5 rounded-[10px] px-2 py-1.5 text-[12px] ${
-                    e.type === "goal" || e.type === "penalty" ? "bg-[#12332a]/60" : ""
+                    e.type === "goal" || e.type === "penalty" ? "bg-[#1c1c1c]/60" : ""
                   }`}
                 >
-                  <span className="num w-7 shrink-0 pt-[1px] text-right text-[10.5px] text-[#5c6672]">{e.min}'</span>
-                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: e.side === 0 ? home.colors[0] : awayColor }} />
+                  <span className="num w-7 shrink-0 pt-[1px] text-right text-[10.5px] text-[#7e7e7e]">{e.min}'</span>
+                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: e.side === 0 ? "#ededed" : "#9a9a9a" }} />
                   <span className={`${eventTextClass(e)}`}>{e.text}</span>
                 </div>
               ))}
@@ -514,17 +515,17 @@ export default function MatchScreen() {
                 const total = Math.max(1, Number(na) + Number(nb));
                 return (
                   <div key={label} className="flex items-center gap-3">
-                    <span className="num w-9 text-right text-[11.5px] font-semibold text-[#e9eef4]">{a}</span>
+                    <span className="num w-9 text-right text-[11.5px] font-semibold text-[#f4f4f4]">{a}</span>
                     <div className="flex flex-1 items-center gap-1.5">
                       <div className="flex flex-1 justify-end">
-                        <div className="h-[6px] rounded-full transition-[width] duration-500" style={{ background: home.colors[0], width: `${(Number(na) / total) * 100}%` }} />
+                        <div className="h-[6px] rounded-full transition-[width] duration-500" style={{ background: "#ededed", width: `${(Number(na) / total) * 100}%` }} />
                       </div>
                       <div className="flex flex-1">
                         <div className="h-[6px] rounded-full transition-[width] duration-500" style={{ background: awayColor, width: `${(Number(nb) / total) * 100}%` }} />
                       </div>
                     </div>
-                    <span className="num w-9 text-[11.5px] font-semibold text-[#e9eef4]">{b}</span>
-                    <span className="w-24 text-right text-[9.5px] uppercase tracking-[0.1em] text-[#6b7683]">{label}</span>
+                    <span className="num w-9 text-[11.5px] font-semibold text-[#f4f4f4]">{b}</span>
+                    <span className="w-24 text-right text-[9.5px] uppercase tracking-[0.1em] text-[#8a8a8a]">{label}</span>
                   </div>
                 );
               })}
@@ -541,7 +542,7 @@ export default function MatchScreen() {
                   <div className="mb-2 flex items-center gap-2">
                     <Crest club={club} size={18} />
                     <span className="text-[12px] font-semibold text-white">{club.name}</span>
-                    <span className="ml-auto text-[9.5px] uppercase tracking-[0.1em] text-[#6b7683]">{t.formation}</span>
+                    <span className="ml-auto text-[9.5px] uppercase tracking-[0.1em] text-[#8a8a8a]">{t.formation}</span>
                   </div>
                   {t.lineup.map((id) => {
                     const p = career.players[id];
@@ -550,11 +551,11 @@ export default function MatchScreen() {
                     return (
                       <div key={id} className="flex items-center justify-between border-b border-white/[0.04] py-1 text-[11px]">
                         <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-[#dbe3ea]">{p.name}</span>
-                          {g > 0 && <span className="num shrink-0 rounded bg-[#12332a] px-1 text-[9px] font-bold text-[#6ee7b7]">{g}⚽</span>}
+                          <span className="truncate text-[#e6e6e6]">{p.name}</span>
+                          {g > 0 && <span className="num shrink-0 rounded bg-[#1c1c1c] px-1 text-[9px] font-bold text-[#d0d0d0]">{g}⚽</span>}
                         </span>
                         <span className="ml-2 flex shrink-0 items-center gap-2">
-                          <span className="num text-[10px] text-[#7c8794]">{p.pos}</span>
+                          <span className="num text-[10px] text-[#9a9a9a]">{p.pos}</span>
                           {ratings[id] !== undefined && <RatingChip value={ratings[id]} />}
                         </span>
                       </div>
@@ -568,15 +569,15 @@ export default function MatchScreen() {
           {tab === "events" && (
             <div className="max-h-[320px] min-h-[220px] overflow-y-auto p-3">
               {visible.filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "card").length === 0 && (
-                <div className="px-3 py-8 text-center text-[11.5px] text-[#6b7683]">Henüz önemli an yok.</div>
+                <div className="px-3 py-8 text-center text-[11.5px] text-[#8a8a8a]">Henüz önemli an yok.</div>
               )}
               {[...visible]
                 .filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "card")
                 .reverse()
                 .map((e, i) => (
                   <div key={`k-${e.min}-${i}`} className="flex items-start gap-2.5 border-b border-white/[0.04] px-1 py-2">
-                    <span className="num mt-0.5 w-8 shrink-0 text-right text-[10.5px] text-[#5c6672]">{e.min}'</span>
-                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${e.type === "card" ? "bg-[#f5c451]" : ""}`} style={e.type === "card" ? undefined : { background: e.side === 0 ? home.colors[0] : awayColor }} />
+                    <span className="num mt-0.5 w-8 shrink-0 text-right text-[10.5px] text-[#7e7e7e]">{e.min}'</span>
+                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${e.type === "card" ? "bg-[#d6d6d6]" : ""}`} style={e.type === "card" ? undefined : { background: e.side === 0 ? "#ededed" : "#9a9a9a" }} />
                     <span className={`text-[11.5px] leading-5 ${eventTextClass(e)}`}>{e.text}</span>
                   </div>
                 ))}
@@ -597,22 +598,22 @@ export default function MatchScreen() {
               <div className="flex items-center gap-3">
                 <Crest club={home} size={26} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11.5px] text-[#dbe3ea]">{home.name}</div>
-                  <div className="text-[10px] text-[#6b7683]">
+                  <div className="truncate text-[11.5px] text-[#e6e6e6]">{home.name}</div>
+                  <div className="text-[10px] text-[#8a8a8a]">
                     {homeT.formation} · zihniyet {homeT.mentality + 1}/5
                   </div>
                 </div>
-                <span className="num text-[12px] font-semibold text-[#3ddc97]">{live.stats[0].shots}</span>
+                <span className="num text-[12px] font-semibold text-[#e8e8e8]">{live.stats[0].shots}</span>
               </div>
               <div className="flex items-center gap-3">
                 <Crest club={away} size={26} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11.5px] text-[#dbe3ea]">{away.name}</div>
-                  <div className="text-[10px] text-[#6b7683]">
+                  <div className="truncate text-[11.5px] text-[#e6e6e6]">{away.name}</div>
+                  <div className="text-[10px] text-[#8a8a8a]">
                     {awayT.formation} · zihniyet {awayT.mentality + 1}/5
                   </div>
                 </div>
-                <span className="num text-[12px] font-semibold text-[#3ddc97]">{live.stats[1].shots}</span>
+                <span className="num text-[12px] font-semibold text-[#e8e8e8]">{live.stats[1].shots}</span>
               </div>
             </div>
           </div>
@@ -620,26 +621,26 @@ export default function MatchScreen() {
           <div className="panel p-4">
             <div className="mb-2.5 flex items-center justify-between">
               <div className="label">Öne çıkanlar</div>
-              <span className="text-[9.5px] uppercase tracking-[0.1em] text-[#6b7683]">Reyting</span>
+              <span className="text-[9.5px] uppercase tracking-[0.1em] text-[#8a8a8a]">Reyting</span>
             </div>
             <div className="space-y-1.5">
               {topRated.map(({ p, r }) => (
                 <div key={p.id} className="flex items-center gap-2 text-[11.5px]">
                   <Crest club={career.clubs[p.clubId ?? live.home]} size={18} />
-                  <span className="min-w-0 flex-1 truncate text-[#dbe3ea]">{p.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[#e6e6e6]">{p.name}</span>
                   <RatingChip value={r} />
                 </div>
               ))}
             </div>
             <div className="mt-3 border-t border-white/[0.06] pt-2.5">
-              <div className="mb-1.5 flex justify-between text-[10px] text-[#6b7683]">
+              <div className="mb-1.5 flex justify-between text-[10px] text-[#8a8a8a]">
                 <span>Top kontrolü</span>
                 <span className="num">
                   {live.stats[0].possession}% · {live.stats[1].possession}%
                 </span>
               </div>
               <div className="flex h-[6px] w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <div className="h-full bg-gradient-to-r from-[#2bc98a] to-[#8ff3c6]" style={{ width: `${live.stats[0].possession}%` }} />
+                <div className="h-full bg-gradient-to-r from-[#c4c4c4] to-[#ededed]" style={{ width: `${live.stats[0].possession}%` }} />
                 <div className="h-full" style={{ width: `${live.stats[1].possession}%`, background: awayColor }} />
               </div>
             </div>
@@ -651,7 +652,7 @@ export default function MatchScreen() {
 }
 
 function RatingChip({ value }: { value: number }) {
-  const color = value >= 7.5 ? "#6ee7b7" : value >= 6.6 ? "#fcd34d" : value >= 6 ? "#f5b757" : "#fca5b5";
+  const color = value >= 7.5 ? "#d0d0d0" : value >= 6.6 ? "#dcdcdc" : value >= 6 ? "#c8c8c8" : "#9c9c9c";
   return (
     <span
       className="num inline-flex items-center justify-center rounded-[6px] px-1.5 text-[10px] font-bold"
@@ -665,26 +666,17 @@ function RatingChip({ value }: { value: number }) {
 function Info2({ label, value }: { label: string; value: string }) {
   return (
     <div className="tile px-2.5 py-2">
-      <div className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[#6b7686]">{label}</div>
+      <div className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[#8a8a8a]">{label}</div>
       <div className="mt-0.5 truncate text-[11.5px] font-semibold text-[#f2f5f8]">{value}</div>
     </div>
   );
 }
 
 function eventTextClass(e: MatchEvent) {
-  if (e.type === "goal") return "font-semibold text-[#8ff3c6]";
-  if (e.type === "penalty") return "font-semibold text-[#fcd34d]";
-  if (e.type === "card") return "text-[#fcd34d]";
-  if (e.type === "woodwork") return "font-medium text-[#fca5b5]";
+  if (e.type === "goal") return "font-semibold text-[#ededed]";
+  if (e.type === "penalty") return "font-semibold text-[#dcdcdc]";
+  if (e.type === "card") return "text-[#dcdcdc]";
+  if (e.type === "woodwork") return "font-medium text-[#9c9c9c]";
   return "text-[#cfd8e1]";
 }
 
-function similarColor(a: string, b: string) {
-  const parse = (h: string) => {
-    const n = parseInt(h.replace("#", ""), 16);
-    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  };
-  const [r1, g1, b1] = parse(a);
-  const [r2, g2, b2] = parse(b);
-  return Math.abs(r1 - r2) + Math.abs(g1 - g2) + Math.abs(b1 - b2) < 120;
-}

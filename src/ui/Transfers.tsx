@@ -68,7 +68,7 @@ export default function Transfers() {
         </div>
         <div className="ml-auto flex items-center gap-2 text-[12px]">
           <span className="label">Bütçe</span>
-          <span className="num font-semibold text-[#6ee7b7]">{money(budget)}</span>
+          <span className="num font-semibold text-[#d0d0d0]">{money(budget)}</span>
           <Pill tone={career.windowOpen ? "good" : "bad"}>{career.windowOpen ? "Pencere açık" : "Pencere kapalı"}</Pill>
         </div>
       </div>
@@ -116,7 +116,7 @@ export default function Transfers() {
               <label className="label mb-1 block">Maks. yaş</label>
               <input className="w-16" type="number" value={maxAge} onChange={(e) => setMaxAge(Number(e.target.value))} />
             </div>
-            <label className="flex cursor-pointer items-center gap-1.5 pb-2 text-[11px] text-[#a2b1ad]">
+            <label className="flex cursor-pointer items-center gap-1.5 pb-2 text-[11px] text-[#b0b0b0]">
               <input type="checkbox" checked={listedOnly} onChange={(e) => setListedOnly(e.target.checked)} />
               Sadece listedekiler
             </label>
@@ -134,7 +134,7 @@ export default function Transfers() {
             >
               Sıfırla
             </button>
-            <div className="num ml-auto text-[11px] text-[#7f918d]">{results.length} oyuncu bulundu</div>
+            <div className="num ml-auto text-[11px] text-[#a4a4a4]">{results.length} oyuncu bulundu</div>
           </div>
 
           <Panel title="Transfer pazarı">
@@ -159,22 +159,22 @@ export default function Transfers() {
                     const ask = askingPrice(p);
                     return (
                       <tr key={p.id} className="row-hover cursor-pointer" onClick={() => viewPlayer(p.id)}>
-                        <td className="num text-[11px] font-semibold text-[#8a9a96]">{p.pos}</td>
-                        <td className="whitespace-nowrap font-medium text-[#eaf2ef]">
+                        <td className="num text-[11px] font-semibold text-[#a4a4a4]">{p.pos}</td>
+                        <td className="whitespace-nowrap font-medium text-[#f0f0f0]">
                           {p.name}
-                          {p.listed && <span className="ml-2 rounded bg-[#332a14] px-1 text-[9px] text-[#fcd34d]">SATILIK</span>}
+                          {p.listed && <span className="ml-2 rounded bg-[#242424] px-1 text-[9px] text-[#dcdcdc]">SATILIK</span>}
                         </td>
                         <td>
-                          <div className="flex items-center gap-1.5 text-[12px] text-[#a2b1ad]">
+                          <div className="flex items-center gap-1.5 text-[12px] text-[#b0b0b0]">
                             <Crest club={club} size={16} />
                             <span className="truncate">{club.name}</span>
                           </div>
                         </td>
-                        <td className="num text-right text-[#a2b1ad]">{p.age}</td>
+                        <td className="num text-right text-[#b0b0b0]">{p.age}</td>
                         <td><CaBadge ca={p.ca} size={24} /></td>
-                        <td className="num text-right text-[#a2b1ad]">{money(p.value)}</td>
-                        <td className="num text-right" style={{ color: ask > budget ? "#fca5a5" : "#dbe6e3" }}>{money(ask)}</td>
-                        <td className="num text-right text-[#7f918d]">{money(wageDemand(p))}</td>
+                        <td className="num text-right text-[#b0b0b0]">{money(p.value)}</td>
+                        <td className="num text-right" style={{ color: ask > budget ? "#9c9c9c" : "#e2e2e2" }}>{money(ask)}</td>
+                        <td className="num text-right text-[#a4a4a4]">{money(wageDemand(p))}</td>
                         <td>
                           <button
                             className="btn btn-ghost px-2 py-1 text-[11px]"
@@ -205,7 +205,7 @@ export default function Transfers() {
       ) : tab === "shortlist" ? (
         <Panel title="Kısa liste">
           {(career.shortlist ?? []).length === 0 ? (
-            <div className="px-4 py-8 text-center text-[12px] text-[#6b7683]">
+            <div className="px-4 py-8 text-center text-[12px] text-[#8a8a8a]">
               Kısa listen boş. Bir oyuncu aç ve yıldıza bas.
             </div>
           ) : (
@@ -222,14 +222,14 @@ export default function Transfers() {
                   >
                     <Crest club={club} size={22} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[12.5px] text-[#e8edf2]">{p.name}</span>
-                      <span className="block truncate text-[10.5px] text-[#7c8794]">
+                      <span className="block truncate text-[12.5px] text-[#f2f2f2]">{p.name}</span>
+                      <span className="block truncate text-[10.5px] text-[#9a9a9a]">
                         {p.pos} · {club?.name ?? "Serbest"} · {p.age} yaş
                       </span>
                     </span>
-                    <span className="num text-[11px] text-[#93a0ad]">{money(askingPrice(p))}</span>
+                    <span className="num text-[11px] text-[#a6a6a6]">{money(askingPrice(p))}</span>
                     <CaBadge ca={p.ca} size={24} />
-                    <Icon name="starFilled" size={13} className="text-[#f5b757]" />
+                    <Icon name="starFilled" size={13} className="text-[#c8c8c8]" />
                   </button>
                 );
               })}
@@ -240,15 +240,15 @@ export default function Transfers() {
         <div className="grid gap-4 lg:grid-cols-2">
           <Panel title={`Oyuncularına gelen teklifler (${incoming.length})`}>
             <div className="divide-y divide-[#16201e]">
-              {incoming.length === 0 && <div className="p-4 text-[12px] text-[#7f918d]">Şu an teklif yok.</div>}
+              {incoming.length === 0 && <div className="p-4 text-[12px] text-[#a4a4a4]">Şu an teklif yok.</div>}
               {incoming.map((o) => {
                 const p = career.players[o.playerId];
                 return (
                   <div key={o.id} className="flex items-center gap-3 px-4 py-3">
                     <Crest club={career.clubs[o.fromClubId]} size={22} />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12px] font-medium text-[#eaf2ef]">{p.name}</div>
-                      <div className="text-[10px] text-[#7f918d]">
+                      <div className="truncate text-[12px] font-medium text-[#f0f0f0]">{p.name}</div>
+                      <div className="text-[10px] text-[#a4a4a4]">
                         {career.clubs[o.fromClubId].name} · {money(o.fee)} · yıllık {money(o.wage)}
                       </div>
                     </div>
@@ -262,14 +262,14 @@ export default function Transfers() {
 
           <Panel title={`Tekliflerin (${counters.length})`}>
             <div className="divide-y divide-[#16201e]">
-              {counters.length === 0 && <div className="p-4 text-[12px] text-[#7f918d]">Açık görüşme yok.</div>}
+              {counters.length === 0 && <div className="p-4 text-[12px] text-[#a4a4a4]">Açık görüşme yok.</div>}
               {counters.map((o) => {
                 const p = career.players[o.playerId];
                 return (
                   <div key={o.id} className="flex items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[12px] font-medium text-[#eaf2ef]">{p.name}</div>
-                      <div className="text-[10px] text-[#7f918d]">
+                      <div className="truncate text-[12px] font-medium text-[#f0f0f0]">{p.name}</div>
+                      <div className="text-[10px] text-[#a4a4a4]">
                         Karşı teklif {money(o.counterFee ?? 0)} · senin teklifin {money(o.fee)}
                       </div>
                     </div>

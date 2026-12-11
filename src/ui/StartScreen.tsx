@@ -25,17 +25,17 @@ export default function StartScreen({ world }: { world: World }) {
 
   return (
     <div className="relative min-h-screen overflow-hidden">
-      <div className="pointer-events-none absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#3ddc97]/10 blur-[120px]" />
-      <div className="pointer-events-none absolute -right-40 top-10 h-[460px] w-[460px] rounded-full bg-[#5a82ff]/10 blur-[120px]" />
+      <div className="pointer-events-none absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#e8e8e8]/10 blur-[120px]" />
+      <div className="pointer-events-none absolute -right-40 top-10 h-[460px] w-[460px] rounded-full bg-[#f0f0f0]/10 blur-[120px]" />
 
       <div className="relative mx-auto max-w-6xl px-5 py-10 sm:px-8">
         <header className="fade-up flex flex-wrap items-end justify-between gap-6">
           <div>
             <div className="label mb-2">Futbol menajerliği · 2026/27</div>
             <h1 className="display text-[44px] font-extrabold leading-none tracking-tight text-white sm:text-[56px]">
-              TOUCH<span className="text-[#3ddc97]">LINE</span>
+              TOUCH<span className="text-[#e8e8e8]">LINE</span>
             </h1>
-            <p className="mt-3 max-w-lg text-[13.5px] leading-6 text-[#98a3b1]">
+            <p className="mt-3 max-w-lg text-[13.5px] leading-6 text-[#a8a8a8]">
               Gerçek ligler, gerçek kulüpler ve gerçek oyuncular. Bir takımın başına geç, kadroyu kur,
               her maçı sahadan izle.
             </p>
@@ -64,15 +64,15 @@ export default function StartScreen({ world }: { world: World }) {
               }}
               className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] transition ${
                 l.id === leagueId
-                  ? "border-[#34d399]/60 bg-[#12332a] font-semibold text-[#6ee7b7] shadow-[0_0_0_1px_rgba(52,211,153,0.2)_inset]"
-                  : "border-white/[0.09] bg-white/[0.03] text-[#98a3b1] hover:border-white/25 hover:text-white"
+                  ? "border-[#ffffff]/60 bg-[#1c1c1c] font-semibold text-[#d0d0d0] shadow-[0_0_0_1px_rgba(255,255,255,0.2)_inset]"
+                  : "border-white/[0.09] bg-white/[0.03] text-[#a8a8a8] hover:border-white/25 hover:text-white"
               }`}
             >
               {l.name}
             </button>
           ))}
         </div>
-        <div className="mt-1 text-[11px] text-[#6b7683]">{league.country} · {league.tier}. kademe · İtibar {league.reputation}</div>
+        <div className="mt-1 text-[11px] text-[#8a8a8a]">{league.country} · {league.tier}. kademe · İtibar {league.reputation}</div>
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_340px]">
           <section>
@@ -94,9 +94,9 @@ export default function StartScreen({ world }: { world: World }) {
                     <Crest club={c} size={34} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12.5px] font-medium text-[#f2f5f8]">{c.name}</span>
-                      <span className="num block text-[10px] text-[#7b8794]">İtibar {c.reputation}</span>
+                      <span className="num block text-[10px] text-[#9a9a9a]">İtibar {c.reputation}</span>
                     </span>
-                    {active && <Icon name="check" size={14} className="text-[#3ddc97]" />}
+                    {active && <Icon name="check" size={14} className="text-[#e8e8e8]" />}
                   </button>
                 );
               })}
@@ -111,7 +111,7 @@ export default function StartScreen({ world }: { world: World }) {
                 <div className="truncate text-[14px] font-semibold text-white">
                   {clubId ? world.clubs.find((c) => c.id === clubId)?.name : "Bir kulüp seç"}
                 </div>
-                <div className="truncate text-[11px] text-[#7b8794]">{league.name} · {league.country}</div>
+                <div className="truncate text-[11px] text-[#9a9a9a]">{league.name} · {league.country}</div>
               </div>
             </div>
 
@@ -124,12 +124,12 @@ export default function StartScreen({ world }: { world: World }) {
                   <Box label="Lig" value={`${league.clubIds.length} kulüp`} />
                 </div>
                 <div className="rounded-[12px] border border-white/[0.06] bg-black/25 p-2.5">
-                  <div className="text-[9.5px] uppercase tracking-wider text-[#6b7683]">Kilit oyuncular</div>
+                  <div className="text-[9.5px] uppercase tracking-wider text-[#8a8a8a]">Kilit oyuncular</div>
                   <div className="mt-1 space-y-0.5">
                     {preview.best.map((p) => (
                       <div key={p.id} className="flex items-center justify-between text-[11.5px]">
-                        <span className="truncate text-[#dbe3ea]">{p.name}</span>
-                        <span className="num text-[#7c8794]">{p.ca}</span>
+                        <span className="truncate text-[#e6e6e6]">{p.name}</span>
+                        <span className="num text-[#9a9a9a]">{p.ca}</span>
                       </div>
                     ))}
                   </div>
@@ -148,13 +148,13 @@ export default function StartScreen({ world }: { world: World }) {
             <button className="btn btn-primary mt-3 w-full" disabled={!clubId} onClick={() => clubId && startCareer(clubId, manager)}>
               Görevi kabul et <Icon name="arrowRight" size={13} />
             </button>
-            <div className="mt-2 text-center text-[10px] text-[#5c6672]">
+            <div className="mt-2 text-center text-[10px] text-[#7e7e7e]">
               Kariyer bu tarayıcıda kaydedilir. Hesap gerekmez.
             </div>
           </aside>
         </div>
 
-        <footer className="mt-8 text-[10.5px] text-[#4c5661]">
+        <footer className="mt-8 text-[10.5px] text-[#6e6e6e]">
           Oyuncu verisi {world.generatedAt} tarihli EA FC kariyer veritabanı. Hayran projesi. Sports Interactive,
           Sega veya EA ile bağlantısı yoktur.
         </footer>
@@ -166,7 +166,7 @@ export default function StartScreen({ world }: { world: World }) {
 function Box({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[11px] border border-white/[0.07] bg-black/25 px-2.5 py-1.5">
-      <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-[#6b7686]">{label}</div>
+      <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-[#8a8a8a]">{label}</div>
       <div className="num truncate text-[12.5px] font-semibold text-[#f2f5f8]">{value}</div>
     </div>
   );

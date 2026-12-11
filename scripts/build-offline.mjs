@@ -15,6 +15,7 @@ const safe = (text) => text.replace(/<\/script/gi, "<\\/script");
 const js = safe(readFileSync(resolve(dist, jsPath.replace(/^\.\//, "")), "utf8"));
 const css = readFileSync(resolve(dist, cssPath.replace(/^\.\//, "")), "utf8");
 const world = safe(readFileSync(resolve(root, "public/data/world.json"), "utf8"));
+const logos = safe(readFileSync(resolve(root, "public/data/logos.json"), "utf8"));
 
 let out = html;
 // No network requests for fonts in the offline copy.
@@ -25,7 +26,7 @@ out = out.replace(/<link[\s\S]*?fonts\.googleapis\.com[\s\S]*?>/gi, "");
 out = out.replace(/<link[^>]*rel="stylesheet"[^>]*href="[^"]+"[^>]*>/i, () => `<style>\n${css}\n</style>`);
 out = out.replace(
   /<script[^>]*src="[^"]+"[^>]*><\/script>/i,
-  () => `<script>window.__WORLD__=${world};</script>\n<script type="module">\n${js}\n</script>`,
+  () => `<script>window.__WORLD__=${world};window.__LOGOS__=${logos};</script>\n<script type="module">\n${js}\n</script>`,
 );
 
 const target = resolve(dist, "offline.html");

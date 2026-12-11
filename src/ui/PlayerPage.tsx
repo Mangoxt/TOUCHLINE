@@ -64,7 +64,7 @@ export default function PlayerPage() {
         <header className="relative overflow-hidden border-b border-white/[0.06] p-5">
           <div
             className="pointer-events-none absolute -right-20 -top-28 h-64 w-64 rounded-full opacity-25 blur-3xl"
-            style={{ background: club?.colors[0] ?? "#3ddc97" }}
+            style={{ background: "rgba(255,255,255,0.16)" }}
           />
           <div className="relative flex flex-wrap items-start gap-4">
             <div
@@ -76,14 +76,14 @@ export default function PlayerPage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h1 className="display text-[24px] font-bold leading-tight text-white">{player.name}</h1>
-                {starred && <Icon name="starFilled" size={14} className="text-[#f5b757]" />}
+                {starred && <Icon name="starFilled" size={14} className="text-[#c8c8c8]" />}
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-[#8b96a3]">
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-[#a0a0a0]">
                 <Pill tone="mint">{player.pos}</Pill>
                 {player.alt.slice(0, 3).map((p) => (
                   <span key={p} className="rounded-md bg-white/[0.05] px-1.5 py-[1px]">{p}</span>
                 ))}
-                <span className="text-[#4c5661]">|</span>
+                <span className="text-[#6e6e6e]">|</span>
                 <span>{player.age} yaş</span>
                 <span>·</span>
                 <span>{player.nat}</span>
@@ -92,7 +92,7 @@ export default function PlayerPage() {
               </div>
               <div className="mt-2.5 flex items-center gap-2 text-[12.5px]">
                 <Crest club={club} size={20} />
-                <span className="text-[#dbe3ea]">{club?.name ?? "Serbest oyuncu"}</span>
+                <span className="text-[#e6e6e6]">{club?.name ?? "Serbest oyuncu"}</span>
                 {player.injury > 0 && <Pill tone="bad">Sakat {player.injury} hafta</Pill>}
                 {player.ban > 0 && <Pill tone="warn">Ceza {player.ban} maç</Pill>}
               </div>
@@ -121,7 +121,7 @@ export default function PlayerPage() {
               <div className="panel-flat p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="label">Durum</span>
-                  <span className="num text-[10.5px] text-[#7c8794]">PA {player.pa}</span>
+                  <span className="num text-[10.5px] text-[#9a9a9a]">PA {player.pa}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2">
                   <Meter label="Kondisyon" value={player.fitness} />
@@ -141,15 +141,15 @@ export default function PlayerPage() {
             <div className="panel-flat p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="label">Nitelikler</span>
-                <span className="text-[10px] text-[#5c6672]">FC veritabanından gerçek değerler</span>
+                <span className="text-[10px] text-[#7e7e7e]">FC veritabanından gerçek değerler</span>
               </div>
               <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                 {groups.map((g) => (
                   <div key={g.name}>
-                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#5c6672]">{g.name}</div>
+                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#7e7e7e]">{g.name}</div>
                     {g.idx.map((i) => (
                       <div key={`${g.name}-${i}`} className="flex items-center gap-2 py-[2px]">
-                        <span className="w-[74px] shrink-0 truncate text-[11px] text-[#93a0ad]">
+                        <span className="w-[74px] shrink-0 truncate text-[11px] text-[#a6a6a6]">
                           {ATTR_LABELS.find(([idx]) => idx === i)?.[1] ?? g.name}
                         </span>
                         <span className="num w-5 text-right text-[11px] font-medium" style={{ color: caColor(player.a[i] ?? 60) }}>
@@ -166,7 +166,7 @@ export default function PlayerPage() {
             {player.traits.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {player.traits.map((t) => (
-                  <span key={t} className="rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[10.5px] text-[#9aa6b3]">
+                  <span key={t} className="rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[10.5px] text-[#ababab]">
                     {t}
                   </span>
                 ))}
@@ -180,7 +180,7 @@ export default function PlayerPage() {
               <div className="flex items-end justify-between">
                 <div>
                   <div className="num text-[20px] font-bold text-white">{money(player.value)}</div>
-                  <div className="text-[10.5px] text-[#7c8794]">yıllık {money(player.wage)}</div>
+                  <div className="text-[10.5px] text-[#9a9a9a]">yıllık {money(player.wage)}</div>
                 </div>
                 <Ring value={Math.min(100, (player.ca / 99) * 100)} size={46} label="CA" />
               </div>
@@ -192,7 +192,7 @@ export default function PlayerPage() {
                 <Field label="Bonservis" value={fee} onChange={setFee} step={100000} />
                 <Field label="Yıllık ücret" value={wage} onChange={setWage} step={10000} />
                 <Field label="Sözleşme yılı" value={years} onChange={(v) => setYears(Math.max(1, Math.min(5, v)))} step={1} />
-                <div className="mb-2 space-y-0.5 text-[10.5px] text-[#6b7683]">
+                <div className="mb-2 space-y-0.5 text-[10.5px] text-[#8a8a8a]">
                   <div>İstenen bonservis yaklaşık {money(askingPrice(player))}</div>
                   <div>Ücret talebi yaklaşık {money(wageDemand(player))}</div>
                 </div>
@@ -205,13 +205,13 @@ export default function PlayerPage() {
                 <div className="label mb-2">Sözleşme yenile</div>
                 <Field label="Yeni yıllık ücret" value={wage} onChange={setWage} step={10000} />
                 <Field label="Yıl" value={years} onChange={(v) => setYears(Math.max(1, Math.min(5, v)))} step={1} />
-                <div className="mb-2 text-[10.5px] text-[#6b7683]">
+                <div className="mb-2 text-[10.5px] text-[#8a8a8a]">
                   Mevcut ücret {money(player.wage)} · sözleşme sonu {player.contract}
                 </div>
                 <button className="btn btn-primary w-full" onClick={() => renew(player.id, wage, years)}>
                   Sözleşme teklif et
                 </button>
-                <div className="mt-2 text-[10.5px] leading-4 text-[#7c8794]">
+                <div className="mt-2 text-[10.5px] leading-4 text-[#9a9a9a]">
                   Oyuncu kadronda. İlk 11 için Taktik ekranını kullan.
                 </div>
               </div>
@@ -236,8 +236,8 @@ function Meter({ label, value, color, hint }: { label: string; value: number; co
   return (
     <div>
       <div className="mb-0.5 flex justify-between text-[10.5px]">
-        <span className="text-[#7c8794]">{label}</span>
-        <span className="num" style={{ color: color ?? "#dbe3ea" }}>{hint ?? Math.round(value)}</span>
+        <span className="text-[#9a9a9a]">{label}</span>
+        <span className="num" style={{ color: color ?? "#e6e6e6" }}>{hint ?? Math.round(value)}</span>
       </div>
       <Bar value={value} color={color} height={4} />
     </div>
@@ -247,7 +247,7 @@ function Meter({ label, value, color, hint }: { label: string; value: number; co
 function Small({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-[9.5px] uppercase tracking-wider text-[#6b7683]">{label}</div>
+      <div className="text-[9.5px] uppercase tracking-wider text-[#8a8a8a]">{label}</div>
       <div className="num text-[13px] font-semibold text-white">{value}</div>
     </div>
   );
@@ -256,8 +256,8 @@ function Small({ label, value }: { label: string; value: string }) {
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between py-[3px] text-[11.5px]">
-      <span className="text-[#7c8794]">{label}</span>
-      <span className="num truncate pl-2 text-[#dbe3ea]">{value}</span>
+      <span className="text-[#9a9a9a]">{label}</span>
+      <span className="num truncate pl-2 text-[#e6e6e6]">{value}</span>
     </div>
   );
 }
