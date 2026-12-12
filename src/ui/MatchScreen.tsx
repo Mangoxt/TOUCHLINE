@@ -4,7 +4,7 @@ import { Crest } from "./components";
 import Pitch2D, { type PitchAction } from "./Pitch2D";
 import { Icon } from "./icons";
 import { formationById } from "../game/formations";
-import { fmtDate, shortName } from "../game/core";
+import { condition, fmtDate, shortName } from "../game/core";
 import type { MatchEvent } from "../types";
 import { card as cardSound, crowdRoar, fullTime, kick, netHit, post, setMuted, startCrowd, stopCrowd, unlockAudio, whistle } from "./matchAudio";
 
@@ -59,7 +59,12 @@ export default function MatchScreen() {
   const [flashSide, setFlashSide] = useState<0 | 1>(0);
   const [popKey, setPopKey] = useState(0);
   const [mute, setMute] = useState(false);
+  const [replayOn, setReplayOn] = useState(false);
+  const [shots, setShots] = useState<{ x: number; y: number; side: 0 | 1 }[]>([]);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const shotHandler = useRef<(s: { x: number; y: number; side: 0 | 1 }) => void>(() => {});
+  shotHandler.current = (s) => setShots((prev) => [...prev, s]);
 
   /** Minutes with a big moment play at real speed. The rest race past. */
   const keyMinutes = useMemo(() => {
@@ -91,6 +96,11 @@ export default function MatchScreen() {
     startCrowd();
     return () => stopCrowd();
   }, [started]);
+
+  useEffect(() => {
+    setShots([]);
+    setReplayOn(false);
+  }, [live?.fixtureId]);
 
   useEffect(() => {
     if (!started || !live || mute) return;
@@ -313,10 +323,19 @@ export default function MatchScreen() {
               speed={speed}
               highlight={null}
               active={started && (playing || (minute >= 90 && !settled))}
+              onReplay={setReplayOn}
+              onShot={(s) => shotHandler.current(s)}
             />
           </div>
 
-          {started && visible.length > 0 && !flash && (
+          {replayOn && (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full border border-white/25 bg-black/70 px-2.5 py-1 backdrop-blur sm:left-5 sm:top-5">
+              <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
+              <span className="text-[9.5px] font-bold uppercase tracking-[0.2em] text-white">Tekrar</span>
+            </div>
+          )}
+
+          {started && visible.length > 0 && !flash && !replayOn && (
             <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 sm:inset-x-6">
               <div
                 key={`${visible[visible.length - 1].min}-${visible[visible.length - 1].type}`}
@@ -611,6 +630,41 @@ export default function MatchScreen() {
 
           {tab === "stats" && (
             <div className="space-y-3.5 p-4">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-[9px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                  <span>Şut haritası</span>
+                  <span className="num">{shots.length} izlenen şut</span>
+                </div>
+                <svg viewBox="0 0 105 68" className="mx-auto block w-full max-w-[430px] rounded-[10px] border border-white/[0.08] bg-[#0d1512]">
+                  <line x1="52.5" y1="0" x2="52.5" y2="68" stroke="rgba(255,255,255,0.14)" />
+                  <circle cx="52.5" cy="34" r="9.15" fill="none" stroke="rgba(255,255,255,0.14)" />
+                  <rect x="0" y="13.8" width="16.5" height="40.4" fill="none" stroke="rgba(255,255,255,0.14)" />
+                  <rect x="88.5" y="13.8" width="16.5" height="40.4" fill="none" stroke="rgba(255,255,255,0.14)" />
+                  <rect x="0.4" y="0.4" width="104.2" height="67.2" fill="none" stroke="rgba(255,255,255,0.22)" />
+                  {shots.map((s, i) => (
+                    <circle
+                      key={i}
+                      cx={Math.min(102, Math.max(3, (s.x / 100) * 105))}
+                      cy={Math.min(65, Math.max(3, (s.y / 100) * 68))}
+                      r={2.4}
+                      fill={s.side === 0 ? homeColor : awayColor}
+                      fillOpacity={0.8}
+                      stroke="rgba(0,0,0,0.6)"
+                      strokeWidth={0.6}
+                    />
+                  ))}
+                </svg>
+                <div className="mt-1 flex items-center gap-3 text-[9px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full" style={{ background: homeColor }} />
+                    {shortName(home.name)}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full" style={{ background: awayColor }} />
+                    {shortName(away.name)}
+                  </span>
+                </div>
+              </div>
               {(
                 [
                   ["Topla oynama", `${live.stats[0].possession}%`, `${live.stats[1].possession}%`, live.stats[0].possession, live.stats[1].possession],
@@ -666,6 +720,19 @@ export default function MatchScreen() {
                           {g > 0 && <span className="num shrink-0 rounded bg-[#1c1c1c] px-1 text-[9px] font-bold text-[#d0d0d0]">{g}⚽</span>}
                         </span>
                         <span className="ml-2 flex shrink-0 items-center gap-2">
+                          <span
+                            className="h-1 w-7 overflow-hidden rounded-full bg-white/10"
+                            title={`Kondisyon %${Math.round(condition(p) * 100)}`}
+                          >
+                            <span
+                              className="block h-full rounded-full"
+                              style={{
+                                width: `${Math.round(condition(p) * 100)}%`,
+                                background:
+                                  condition(p) > 0.85 ? "#e8e8e8" : condition(p) > 0.7 ? "#e0c15a" : "#d9603f",
+                              }}
+                            />
+                          </span>
                           <span className="num text-[10px] text-[#9a9a9a]">{p.pos}</span>
                           {ratings[id] !== undefined && <RatingChip value={ratings[id]} />}
                         </span>

@@ -21,6 +21,10 @@ export interface PitchProps {
   speed: number;
   highlight: { x: number; y: number; color: string } | null;
   active: boolean;
+  /** True while the goal replay runs. */
+  onReplay?: (on: boolean) => void;
+  /** Called once when a shot ends, with the spot on the pitch (0-100). */
+  onShot?: (shot: { x: number; y: number; side: 0 | 1 }) => void;
 }
 
 interface Vec {
@@ -106,6 +110,13 @@ export default function Pitch2D(props: PitchProps) {
     let scorerIdx: number | null = null;
     let celeb = 0;
     let confetti: { x: number; y: number; vx: number; vy: number; rot: number; vr: number; life: number; color: string; w: number; h: number }[] = [];
+
+    /** Position snapshots for the goal replay. */
+    type Frame = { t: number; bx: number; by: number; ps: Vec[] };
+    let record: Frame[] = [];
+    let replayFrames: Frame[] = [];
+    let replaying = false;
+    let replayClock = 0;
 
     /** The referee drifts behind the play, like a real official. */
     const ref = { x: 50, y: 34 };
@@ -351,9 +362,57 @@ export default function Pitch2D(props: PitchProps) {
       idleNext = now + clamp(760 / speed, 220, 760);
     };
 
+    const stepConfetti = (dt: number) => {
+      if (confetti.length === 0) return;
+      for (const c of confetti) {
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.vx *= 1 - dt * 1.1;
+        c.vy += 18 * dt;
+        c.vy *= 1 - dt * 0.9;
+        c.rot += c.vr * dt;
+        c.life -= dt;
+      }
+      confetti = confetti.filter((c) => c.life > 0);
+    };
+
     const step = (dt: number, now: number) => {
       const p = stateRef.current;
       if (players.length === 0) build(p);
+
+      // ── goal replay ──
+      if (replaying && replayFrames.length > 1) {
+        const first = replayFrames[0].t;
+        const last = replayFrames[replayFrames.length - 1].t;
+        replayClock += dt * 1000;
+        const at = first + replayClock;
+        if (at >= last) {
+          replaying = false;
+          replayFrames = [];
+          p.onReplay?.(false);
+          ball.x = 50;
+          ball.y = 50;
+          ballZ = 0;
+          return;
+        }
+        let i = 0;
+        while (i < replayFrames.length - 2 && replayFrames[i + 1].t < at) i++;
+        const a = replayFrames[i];
+        const b = replayFrames[i + 1] ?? a;
+        const k = b.t === a.t ? 0 : (at - a.t) / (b.t - a.t);
+        ball.x = a.bx + (b.bx - a.bx) * k;
+        ball.y = a.by + (b.by - a.by) * k;
+        ballZ = 0.06;
+        players.forEach((pl, idx) => {
+          const pa = a.ps[idx];
+          const pb = b.ps[idx] ?? pa;
+          if (!pa) return;
+          pl.x = pa.x + (pb.x - pa.x) * k;
+          pl.y = pa.y + (pb.y - pa.y) * k;
+        });
+        stepConfetti(dt);
+        return;
+      }
 
       // React to the event for this minute.
       if (p.action) {
@@ -537,6 +596,8 @@ export default function Pitch2D(props: PitchProps) {
             if (next) {
               next.sx = ball.x;
               next.sy = ball.y;
+              // Log the shot where it was struck, not at the goal line.
+              if (next.shot) stateRef.current.onShot?.({ x: ball.x, y: ball.y, side: curAction?.side ?? 0 });
             } else {
               // Sequence complete.
               if (segKind === "goal") {
@@ -568,6 +629,19 @@ export default function Pitch2D(props: PitchProps) {
                 ball.y = 50;
                 owner = nearest(curAction && curAction.side === 0 ? 1 : 0, 50, 50);
                 idleNext = now + 600;
+                // Play the last move once more, in slow motion.
+                // The last 1.4 seconds of play, whatever the frame rate.
+                const lastT = record.length ? record[record.length - 1].t : 0;
+                const tail = record.filter((f) => f.t >= lastT - 1400).slice(-400);
+                if (tail.length > 12) {
+                  replayFrames = tail;
+                  replaying = true;
+                  replayClock = 0;
+                  record = [];
+                  history.length = 0;
+                  players.forEach((pl) => (pl.trail.length = 0));
+                  stateRef.current.onReplay?.(true);
+                }
               } else if (segKind === "save" || segKind === "miss") {
                 const gkIdx = players.findIndex(
                   (pl) => pl.line === "GK" && (pl.home ? 0 : 1) === (curAction && curAction.side === 0 ? 1 : 0),
@@ -617,6 +691,11 @@ export default function Pitch2D(props: PitchProps) {
         };
       }
 
+      if (stateRef.current.active) {
+        record.push({ t: now, bx: ball.x, by: ball.y, ps: players.map((pl) => ({ x: pl.x, y: pl.y })) });
+        if (record.length > 150) record.shift();
+      }
+
       history.push({ x: ball.x, y: ball.y });
       if (history.length > 14) history.shift();
       if (ripple > 0) ripple = Math.max(0, ripple - dt * 0.6);
@@ -627,18 +706,7 @@ export default function Pitch2D(props: PitchProps) {
         celeb = Math.max(0, celeb - dt * 0.34);
         if (celeb === 0) scorerIdx = null;
       }
-      if (confetti.length > 0) {
-        for (const c of confetti) {
-          c.x += c.vx * dt;
-          c.y += c.vy * dt;
-          c.vx *= 1 - dt * 1.1;
-          c.vy += 18 * dt;
-          c.vy *= 1 - dt * 0.9;
-          c.rot += c.vr * dt;
-          c.life -= dt;
-        }
-        confetti = confetti.filter((c) => c.life > 0);
-      }
+      stepConfetti(dt);
     };
 
     const draw = (t: number) => {
@@ -692,7 +760,11 @@ export default function Pitch2D(props: PitchProps) {
       let tX = 50;
       let tY = 50;
       let tZoom = 1;
-      if (celeb > 0.2) {
+      if (replaying) {
+        tX = clamp(ball.x, 34, 66);
+        tY = clamp(ball.y, 34, 66);
+        tZoom = 1.75;
+      } else if (celeb > 0.2) {
         tX = rippleSide === 0 ? 84 : 16;
         tY = clamp(ball.y, 40, 60);
         tZoom = 1.95;
@@ -904,12 +976,14 @@ export default function Pitch2D(props: PitchProps) {
         const moving = Math.hypot(pl.vx, pl.vy) > 0.02;
         const carrier = Math.hypot(pl.x - ball.x, pl.y - ball.y) < 6;
 
-        pl.trail.forEach((pt, k) => {
-          ctx.beginPath();
-          ctx.arc(X(pt.x), Y(pt.y), r * 0.42, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255,255,255,${(k / pl.trail.length) * 0.1})`;
-          ctx.fill();
-        });
+        if (!replaying) {
+          pl.trail.forEach((pt, k) => {
+            ctx.beginPath();
+            ctx.arc(X(pt.x), Y(pt.y), r * 0.42, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255,255,255,${(k / pl.trail.length) * 0.1})`;
+            ctx.fill();
+          });
+        }
 
         ctx.beginPath();
         ctx.ellipse(x + r * 0.22, y + r * 0.42, r * 0.95, r * 0.55, 0, 0, Math.PI * 2);
@@ -1013,7 +1087,7 @@ export default function Pitch2D(props: PitchProps) {
       // Ball trail. It only shows when the ball moves fast.
       const tailFrom = history[Math.max(0, history.length - 8)];
       const ballSpeed = tailFrom ? Math.hypot(ball.x - tailFrom.x, ball.y - tailFrom.y) : 0;
-      const trailA = Math.min(0.55, ballSpeed * 0.05);
+      const trailA = replaying ? 0 : Math.min(0.55, ballSpeed * 0.05);
       if (trailA > 0.04) {
         history.slice(-8).forEach((pt, i, arr) => {
           const k = (i + 1) / arr.length;
