@@ -49,6 +49,10 @@ export default function MatchScreen() {
   const live = useGame((s) => s.live);
   const endMatch = useGame((s) => s.endMatch);
   const secondHalf = useGame((s) => s.secondHalf);
+  const multiplayer = useGame((s) => s.multiplayer);
+  const isHost = useGame((s) => s.isHost);
+  const mpSend = useGame((s) => s.mpSend);
+  const setMpHalfHost = useGame((s) => s.setMpHalfHost);
   const [halfPlan, setHalfPlan] = useState<{ outId?: string; inId?: string; shout: "push" | "calm" | "hold" }>({
     shout: "push",
   });
@@ -511,9 +515,17 @@ export default function MatchScreen() {
                 <button
                   className="btn btn-primary mt-3 w-full"
                   onClick={() => {
-                    secondHalf({ ...halfPlan });
+                    const dec = { ...halfPlan };
+                    if (multiplayer) {
+                      if (isHost) setMpHalfHost(dec);
+                      else {
+                        mpSend?.({ type: "half", side: userHome ? 0 : 1, ...dec });
+                      }
+                    } else {
+                      secondHalf(dec);
+                    }
                     setHalfPlan({ shout: "push" });
-                    setPlaying(true);
+                    if (!multiplayer) setPlaying(true);
                   }}
                 >
                   İkinci yarıyı başlat <Icon name="arrowRight" size={12} />

@@ -146,6 +146,9 @@ export interface SimOptions {
   startStats?: [TeamMatchStats, TeamMatchStats];
   /** A touchline instruction for the user's club. */
   shout?: "push" | "calm" | "hold" | null;
+  /** Multiplayer: instructions for both sides. */
+  shoutHome?: "push" | "calm" | "hold" | null;
+  shoutAway?: "push" | "calm" | "hold" | null;
 }
 
 /** Simulate one fixture. Returns the result; the caller decides when to commit it. */
@@ -206,8 +209,12 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
 
   // A touchline shout lifts or settles the team for the rest of the match.
   const shoutSide = fx.home === career.clubId ? 0 : fx.away === career.clubId ? 1 : -1;
-  const shoutBoost =
-    opts.shout === "push" ? 1.14 : opts.shout === "hold" ? 0.86 : opts.shout === "calm" ? 1.05 : 1;
+  const boostFor = (s: "push" | "calm" | "hold" | null | undefined) =>
+    s === "push" ? 1.14 : s === "hold" ? 0.86 : s === "calm" ? 1.05 : 1;
+  const homeShout = opts.shoutHome ?? (shoutSide === 0 ? opts.shout : null);
+  const awayShout = opts.shoutAway ?? (shoutSide === 1 ? opts.shout : null);
+  const shoutBoostHome = boostFor(homeShout);
+  const shoutBoostAway = boostFor(awayShout);
 
   const possessionProb = clamp(0.5 + (sH.mid - sA.mid) * 0.012, 0.32, 0.68);
 
@@ -247,14 +254,14 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     // Slight fatigue: strength falls after 60 minutes.
     const fatigue = min > 60 ? 1 - (min - 60) * 0.0018 : 1;
 
-    const userShout = (side: 0 | 1) => (shoutSide === side ? shoutBoost : 1);
+    const shoutBoost = (side: 0 | 1) => (side === 0 ? shoutBoostHome : shoutBoostAway);
 
-    if (rng() < 0.19 * clamp((attH / (attH + defA)) * 2, 0.7, 1.42) * fatigue * userShout(0)) {
-      attack(0, attH * userShout(0), defA, min);
+    if (rng() < 0.19 * clamp((attH / (attH + defA)) * 2, 0.7, 1.42) * fatigue * shoutBoost(0)) {
+      attack(0, attH * shoutBoost(0), defA, min);
     }
 
-    if (rng() < 0.172 * clamp((attA / (attA + defH)) * 2, 0.7, 1.42) * fatigue * userShout(1)) {
-      attack(1, attA * userShout(1), defH, min);
+    if (rng() < 0.172 * clamp((attA / (attA + defH)) * 2, 0.7, 1.42) * fatigue * shoutBoost(1)) {
+      attack(1, attA * shoutBoost(1), defH, min);
     }
 
     // Corners keep the pressure alive.

@@ -30,6 +30,7 @@ export type Screen =
   | "table"
   | "club"
   | "match"
+  | "multi"
   | "start"
   | "season"
   | "retired";
@@ -43,6 +44,12 @@ interface GameState {
   screen: Screen;
   live: MatchResult | null;
   liveFixture: Fixture | null;
+  /** Multiplayer state. */
+  multiplayer: boolean;
+  isHost: boolean;
+  mpSend: ((msg: unknown) => void) | null;
+  mpHalfHost: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null;
+  mpHalfGuest: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null;
   toast: string | null;
   paletteOpen: boolean;
   playerId: string | null;
@@ -63,6 +70,10 @@ interface GameState {
   continueGame: () => void;
   playMatch: () => void;
   endMatch: () => void;
+  setMultiplayer: (on: boolean, host: boolean) => void;
+  setMpSend: (fn: ((msg: unknown) => void) | null) => void;
+  setMpHalfHost: (d: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null) => void;
+  setMpHalfGuest: (d: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null) => void;
   /** Half-time decisions. The second half is played again with the new plan. */
   secondHalf: (o: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null }) => void;
   setTactics: (t: Tactics) => void;
@@ -94,6 +105,11 @@ const createGameStore = () =>
   screen: "start",
   live: null,
   liveFixture: null,
+  multiplayer: false,
+  isHost: false,
+  mpSend: null,
+  mpHalfHost: null,
+  mpHalfGuest: null,
   toast: null,
   paletteOpen: false,
   playerId: null,
@@ -320,6 +336,11 @@ const createGameStore = () =>
     set({ career: next, live: merged });
     persist(next);
   },
+
+  setMultiplayer: (on, host) => set({ multiplayer: on, isHost: host }),
+  setMpSend: (fn) => set({ mpSend: fn }),
+  setMpHalfHost: (d) => set({ mpHalfHost: d }),
+  setMpHalfGuest: (d) => set({ mpHalfGuest: d }),
 
   setTactics: (t) => {
     const career = get().career;

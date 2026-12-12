@@ -18,6 +18,7 @@ const NAV: NavItem[] = [
   { id: "training", label: "Antrenman", icon: "chart", short: "Antrenman" },
   { id: "inbox", label: "Mesajlar", icon: "inbox", short: "Kutu" },
   { id: "club", label: "Kulüp", icon: "club", short: "Kulüp" },
+  { id: "multi", label: "Multiplayer", icon: "inbox", short: "Multi" },
 ];
 
 const TITLES: Partial<Record<Screen, string>> = {
@@ -31,6 +32,7 @@ const TITLES: Partial<Record<Screen, string>> = {
   fixtures: "Fikstür",
   table: "Lig",
   club: "Kulüp",
+  multi: "Multiplayer",
   match: "Maç",
   season: "Sezon Özeti",
 };

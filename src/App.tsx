@@ -13,6 +13,7 @@ import Fixtures from "./ui/Fixtures";
 import LeagueTable from "./ui/LeagueTable";
 import Club from "./ui/Club";
 import MatchScreen from "./ui/MatchScreen";
+import MultiScreen from "./ui/MultiScreen";
 import SeasonEnd from "./ui/SeasonEnd";
 import Retired from "./ui/Retired";
 import PlayerPage from "./ui/PlayerPage";
@@ -102,6 +103,7 @@ export default function App() {
         {screen === "table" && <LeagueTable />}
         {screen === "club" && <Club />}
         {screen === "match" && <MatchScreen />}
+        {screen === "multi" && <MultiScreen />}
       </Shell>
       <CommandPalette />
       <PlayerPage />
