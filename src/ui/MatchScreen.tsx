@@ -230,10 +230,10 @@ export default function MatchScreen() {
           }}
         />
 
-        <div className="relative flex items-center gap-3 px-4 pb-3 pt-5 sm:gap-6 sm:px-7">
+        <div className="relative flex items-center gap-2 px-3 pb-3 pt-5 sm:gap-6 sm:px-7">
           <div className="flex flex-1 items-center justify-end gap-3">
             <div className="min-w-0 text-right">
-              <div className="truncate text-[15px] font-semibold tracking-tight text-white sm:text-[17px]">{home.name}</div>
+              <div className="truncate text-[12.5px] font-semibold tracking-tight text-white sm:text-[17px]">{home.name}</div>
               <div className="mt-0.5 truncate text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a]">
                 Ev · {homeT.formation}
               </div>
@@ -268,7 +268,7 @@ export default function MatchScreen() {
               <Crest club={away} size={52} />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-[15px] font-semibold tracking-tight text-white sm:text-[17px]">{away.name}</div>
+              <div className="truncate text-[12.5px] font-semibold tracking-tight text-white sm:text-[17px]">{away.name}</div>
               <div className="mt-0.5 truncate text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a]">
                 Deplasman · {awayT.formation}
               </div>
@@ -294,10 +294,13 @@ export default function MatchScreen() {
         </div>
 
         <div
-          className="relative flex justify-center border-t border-white/[0.06] p-2 sm:p-3"
-          style={{ height: "min(64vh, 600px)", background: "radial-gradient(120% 100% at 50% 0%, #0d1712, #04070600)" }}
+          className="relative flex justify-center border-t border-white/[0.06] p-2 sm:p-3 lg:h-[min(64vh,600px)]"
+          style={{ background: "radial-gradient(120% 100% at 50% 0%, #0d1712, #04070600)" }}
         >
-          <div className="h-full max-w-full overflow-hidden rounded-[18px] ring-1 ring-black/50" style={{ aspectRatio: "105 / 68" }}>
+          <div
+            className="w-full overflow-hidden rounded-[18px] ring-1 ring-black/50 lg:h-full lg:w-auto"
+            style={{ aspectRatio: "105 / 68", maxHeight: "min(64vh, 600px)" }}
+          >
             <Pitch2D
               homeSlots={formationById(homeT.formation).slots}
               awaySlots={formationById(awayT.formation).slots}
@@ -312,6 +315,32 @@ export default function MatchScreen() {
               active={started && (playing || (minute >= 90 && !settled))}
             />
           </div>
+
+          {started && visible.length > 0 && !flash && (
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 sm:inset-x-6">
+              <div
+                key={`${visible[visible.length - 1].min}-${visible[visible.length - 1].type}`}
+                className="pop-in flex items-center gap-2 rounded-lg border border-white/15 bg-black/65 px-2.5 py-1.5 backdrop-blur-[3px]"
+              >
+                <span
+                  className="num shrink-0 rounded px-1 text-[9.5px] font-bold text-white"
+                  style={{ background: withAlpha(visible[visible.length - 1].side === 0 ? homeColor : awayColor, 0.8) }}
+                >
+                  {visible[visible.length - 1].min}'
+                </span>
+                <span className="truncate text-[11px] text-white/90">{visible[visible.length - 1].text}</span>
+              </div>
+            </div>
+          )}
+
+          {started && !playing && minute < 90 && minute !== 45 && !flash && (
+            <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+              <div className="pop-in flex items-center gap-2 rounded-full border border-white/20 bg-black/70 px-4 py-2 backdrop-blur">
+                <Icon name="pause" size={12} className="text-white" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/85">Duraklatıldı</span>
+              </div>
+            </div>
+          )}
 
           {!started && (
             <div className="absolute inset-2 grid place-items-center rounded-[18px] bg-[#060606]/85 backdrop-blur-[3px] sm:inset-3">
@@ -427,6 +456,59 @@ export default function MatchScreen() {
               </div>
             </div>
           )}
+        </div>
+
+        {/* ── timeline ── */}
+        <div className="relative border-t border-white/[0.06] px-4 pb-1 pt-2 sm:px-7">
+          <div className="relative h-8">
+            <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-white/10" />
+            <div
+              className="absolute left-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full"
+              style={{ width: `${Math.min(100, (minute / 90) * 100)}%`, background: homeColor }}
+            />
+            {visible
+              .filter(
+                (e) =>
+                  e.type === "goal" ||
+                  e.type === "card" ||
+                  (e.type === "penalty" && !/kaçtı|kurtardı|auta|direğe/.test(e.text)),
+              )
+              .map((e, i) => {
+                const left = `${Math.min(100, (e.min / 90) * 100)}%`;
+                if (e.type === "card") {
+                  return (
+                    <span
+                      key={`tm-${i}`}
+                      title={`${e.min}' · ${e.text}`}
+                      className="absolute top-1/2 h-2.5 w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-[1px]"
+                      style={{ left, background: e.red ? "#e05252" : "#e8c445" }}
+                    />
+                  );
+                }
+                return (
+                  <span
+                    key={`tm-${i}`}
+                    title={`${e.min}' · ${e.text}`}
+                    className="absolute h-2 w-2 -translate-x-1/2 rounded-full"
+                    style={{
+                      left,
+                      top: e.side === 0 ? "calc(50% - 9px)" : "calc(50% + 5px)",
+                      background: e.side === 0 ? homeColor : awayColor,
+                      boxShadow: "0 0 0 1.5px rgba(0,0,0,0.75)",
+                    }}
+                  />
+                );
+              })}
+            <span
+              className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-black"
+              style={{ left: `${Math.min(100, (minute / 90) * 100)}%` }}
+            />
+          </div>
+          <div className="num flex justify-between text-[8.5px] uppercase tracking-[0.16em] text-white/30">
+            <span>0'</span>
+            <span>45'</span>
+            <span>90'</span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-3 py-2.5 sm:px-4">
