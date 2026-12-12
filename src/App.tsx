@@ -80,6 +80,9 @@ export default function App() {
 
   if (!career) return <StartScreen world={world} />;
 
+  // The multiplayer lobby stands apart from the club screens: no in-game menu.
+  if (screen === "multi") return <MultiScreen />;
+
   if (screen === "retired" || career.retired) return <Retired />;
 
   if (screen === "season")
@@ -103,7 +106,6 @@ export default function App() {
         {screen === "table" && <LeagueTable />}
         {screen === "club" && <Club />}
         {screen === "match" && <MatchScreen />}
-        {screen === "multi" && <MultiScreen />}
       </Shell>
       <CommandPalette />
       <PlayerPage />

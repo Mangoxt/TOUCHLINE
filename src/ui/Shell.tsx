@@ -14,7 +14,6 @@ const NAV: NavItem[] = [
   { id: "transfers", label: "Transfer", icon: "transfers", short: "Transfer" },
   { id: "fixtures", label: "Fikstür", icon: "fixtures", short: "Fikstür" },
   { id: "table", label: "Lig", icon: "table", short: "Lig" },
-  { id: "multi", label: "Multiplayer", icon: "inbox", short: "Multi" },
   { id: "morale", label: "Soyunma Odası", icon: "heart", short: "Moral" },
   { id: "training", label: "Antrenman", icon: "chart", short: "Antrenman" },
   { id: "inbox", label: "Mesajlar", icon: "inbox", short: "Kutu" },
@@ -32,7 +31,6 @@ const TITLES: Partial<Record<Screen, string>> = {
   fixtures: "Fikstür",
   table: "Lig",
   club: "Kulüp",
-  multi: "Multiplayer",
   match: "Maç",
   season: "Sezon Özeti",
 };
@@ -74,6 +72,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const go = useGame((s) => s.go);
   const continueGame = useGame((s) => s.continueGame);
   const openPalette = useGame((s) => s.togglePalette);
+  const startMultiplayer = useGame((s) => s.startMultiplayer);
   const [menu, setMenu] = useState(false);
   if (!career) return null;
 
@@ -128,6 +127,14 @@ export default function Shell({ children }: { children: ReactNode }) {
               <span className={`h-1.5 w-1.5 ${career.windowOpen ? "live-dot bg-white" : "bg-white/25"}`} />
               {career.windowOpen ? "Pencere açık" : "Pencere kapalı"}
             </span>
+            <button
+              onClick={() => startMultiplayer(career.clubId, career.manager)}
+              className="flex h-8 items-center gap-1.5 border border-white/12 px-2.5 text-[10.5px] text-white/60 transition hover:border-white/40 hover:text-white"
+              title="Multiplayer lobisi"
+            >
+              <Icon name="user" size={12} />
+              <span className="hidden sm:inline">Lobi</span>
+            </button>
             <button
               onClick={openPalette}
               className="grid h-8 w-8 place-items-center border border-white/12 text-white/60 transition hover:border-white/40 hover:text-white"

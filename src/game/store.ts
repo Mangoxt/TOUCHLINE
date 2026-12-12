@@ -51,6 +51,10 @@ interface GameState {
   mpSend: ((msg: unknown) => void) | null;
   mpHalfHost: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null;
   mpHalfGuest: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null;
+  /** True when the career was opened only to play multiplayer; it is not saved. */
+  mpTemp: boolean;
+  /** The career that was open before the lobby, restored on exit. */
+  mpReturn: Career | null;
   toast: string | null;
   paletteOpen: boolean;
   playerId: string | null;
@@ -66,6 +70,10 @@ interface GameState {
   teamMoraleTalk: (kind: "motivate" | "calm" | "demand") => void;
   init: () => Promise<void>;
   startCareer: (clubId: string, manager: string) => void;
+  /** Open the multiplayer lobby from the start screen. The career is temporary. */
+  startMultiplayer: (clubId: string, manager: string) => void;
+  /** Leave the multiplayer lobby and go back to the start screen. */
+  exitMultiplayer: () => void;
   go: (s: Screen) => void;
   setCareer: (c: Career) => void;
   continueGame: () => void;
@@ -111,6 +119,8 @@ const createGameStore = () =>
   mpSend: null,
   mpHalfHost: null,
   mpHalfGuest: null,
+  mpTemp: false,
+  mpReturn: null,
   toast: null,
   paletteOpen: false,
   playerId: null,
@@ -160,8 +170,50 @@ const createGameStore = () =>
         t.bench = bench;
       }
     }
-    set({ career, screen: "home", live: null, liveFixture: null });
+    set({ career, screen: "home", live: null, liveFixture: null, mpTemp: false });
     persist(career);
+  },
+
+  startMultiplayer: (clubId, manager) => {
+    const world = get().world;
+    if (!world) return;
+    const career = newCareer(world, clubId, manager.trim() || "Menajer");
+    padSquads(career);
+    for (const club of Object.values(career.clubs)) {
+      const t = career.tactics[club.id];
+      if (t) {
+        const { lineup, bench } = autoLineup(career, club.id, t.formation);
+        t.lineup = lineup;
+        t.bench = bench;
+      }
+    }
+    // No persist: the multiplayer career must not touch the saved game.
+    set({
+      career,
+      screen: "multi",
+      live: null,
+      liveFixture: null,
+      mpTemp: true,
+      mpReturn: get().career,
+      multiplayer: false,
+      isHost: false,
+      mpSend: null,
+    });
+  },
+
+  exitMultiplayer: () => {
+    const { mpTemp, mpReturn } = get();
+    const back = mpTemp ? (mpReturn ? { career: mpReturn, screen: "home" as Screen } : { career: null, screen: "start" as Screen }) : {};
+    set({
+      multiplayer: false,
+      isHost: false,
+      mpSend: null,
+      mpHalfHost: null,
+      mpHalfGuest: null,
+      mpTemp: false,
+      mpReturn: null,
+      ...back,
+    });
   },
 
   go: (screen) => set({ screen, playerId: null, paletteOpen: false }),

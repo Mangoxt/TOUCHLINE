@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Peer from "peerjs";
 import { useGame } from "../game/store";
 import { quickScore } from "../game/match";
 import { makeRng, hashSeed } from "../game/rng";
 import { sortTable } from "../game/core";
+import { Icon } from "./icons";
 import type { TableRow } from "../types";
 
 type Msg =
@@ -12,6 +13,30 @@ type Msg =
   | { type: "guestpick"; clubId: string; manager: string }
   | { type: "start"; dates: string[] }
   | { type: "day"; date: string; results: { id: string; hg: number; ag: number }[] };
+
+/** The lobby page frame. It has no in-game menu: multiplayer is not a club screen. */
+function Lobby({ children, onExit }: { children: ReactNode; onExit: () => void }) {
+  return (
+    <div className="relative min-h-screen overflow-hidden">
+      <div className="pointer-events-none absolute -left-40 -top-40 h-[520px] w-[520px] rounded-full bg-[#e8e8e8]/10 blur-[120px]" />
+      <div className="relative mx-auto max-w-[900px] px-4 py-8 sm:px-6">
+        <header className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex items-baseline gap-2">
+            <span className="display text-[20px] leading-none text-white">Touchline</span>
+            <span className="text-[8.5px] font-semibold uppercase tracking-[0.22em] text-white/35">Multiplayer</span>
+          </div>
+          <button className="btn btn-ghost !px-3 !py-1 text-[11px]" onClick={onExit}>
+            <Icon name="arrowRight" size={11} className="rotate-180" /> Lobiye dön
+          </button>
+        </header>
+        {children}
+        <p className="mt-3 text-center text-[10px] text-[#7e7e7e]">
+          Bu lobi kariyer kaydına dokunmaz. Multiplayer açıkken hile komutları çalışmaz.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 const emptyRow = (clubId: string): TableRow => ({ clubId, pl: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, form: [] });
 
@@ -27,7 +52,7 @@ function applyRow(t: TableRow, gf: number, ga: number) {
 
 export default function MultiScreen() {
   const career = useGame((s) => s.career);
-  const go = useGame((s) => s.go);
+  const exitMultiplayer = useGame((s) => s.exitMultiplayer);
   const setMultiplayer = useGame((s) => s.setMultiplayer);
   const setMpSend = useGame((s) => s.setMpSend);
 
@@ -61,6 +86,28 @@ export default function MultiScreen() {
   }, []);
 
   const send = (msg: Msg) => connRef.current?.send(msg);
+
+  /** Close the room and go back to the start screen. */
+  const leave = () => {
+    try {
+      connRef.current?.close();
+    } catch {
+      // The connection may already be gone.
+    }
+    peerRef.current?.destroy();
+    peerRef.current = null;
+    connRef.current = null;
+    setRole("idle");
+    setPhase("lobby");
+    setConnected(false);
+    setCode("");
+    setJoinCode("");
+    setStatus("");
+    setLeagueId("");
+    setRows({});
+    setDates([]);
+    exitMultiplayer();
+  };
 
   const startHost = () => {
     if (!career) return;
@@ -224,6 +271,7 @@ export default function MultiScreen() {
   // ── lobby ──
   if (phase === "lobby" && role === "idle") {
     return (
+      <Lobby onExit={leave}>
       <div className="panel p-5">
         <div className="label">Multiplayer · Lig</div>
         <h2 className="display mt-1 text-xl font-bold text-white">Arkadaşla aynı ligde yarış</h2>
@@ -237,6 +285,7 @@ export default function MultiScreen() {
           <button className="btn" disabled={!career || !joinCode.trim()} onClick={startJoin}>Katıl</button>
         </div>
       </div>
+      </Lobby>
     );
   }
 
@@ -245,6 +294,7 @@ export default function MultiScreen() {
     const all = career ? Object.values(career.leagues) : [];
     const countries = [...new Set(all.map((l) => l.country))].sort((a, b) => a.localeCompare(b, "tr"));
     return (
+      <Lobby onExit={leave}>
       <div className="panel p-5">
         <div className="label">Multiplayer · Lig seç</div>
         <h2 className="display mt-1 text-lg font-bold text-white">Hangi ligde yarışacaksınız?</h2>
@@ -269,6 +319,7 @@ export default function MultiScreen() {
         </div>
         <div className="mt-3 text-[11px] text-[#a0a0a0]">{status}</div>
       </div>
+      </Lobby>
     );
   }
 
@@ -276,6 +327,7 @@ export default function MultiScreen() {
   if (role === "host" && phase === "pick" && leagueId) {
     const clubs = league ? league.clubIds : [];
     return (
+      <Lobby onExit={leave}>
       <div className="panel p-5">
         <div className="label">Multiplayer · Kulüp seç · {league?.name ?? ""}</div>
         <p className="mt-1 text-[11.5px] text-[#a0a0a0]">
@@ -300,6 +352,7 @@ export default function MultiScreen() {
         </div>
         {hostPicked && <div className="mt-3 text-[11px] text-[#e0c15a]">Rakibin kulüp seçmesini bekliyorsun...</div>}
       </div>
+      </Lobby>
     );
   }
 
@@ -307,6 +360,7 @@ export default function MultiScreen() {
   if (role === "join" && phase === "pick" && leagueId) {
     const clubs = league ? league.clubIds.filter((id) => id !== theirClub) : [];
     return (
+      <Lobby onExit={leave}>
       <div className="panel p-5">
         <div className="label">Multiplayer · Kulüp seç · {league?.name ?? ""}</div>
         <p className="mt-2 text-[12px] text-[#a0a0a0]">{status || "Ev sahibi kulübünü seçecek."}</p>
@@ -319,6 +373,7 @@ export default function MultiScreen() {
         </div>
         {!hostPicked && <div className="mt-3 text-[11px] text-[#e0c15a]">Ev sahibinin kulübünü seçmesini bekle...</div>}
       </div>
+      </Lobby>
     );
   }
 
@@ -326,6 +381,7 @@ export default function MultiScreen() {
   if (phase === "league") {
     const isHost = role === "host";
     return (
+      <Lobby onExit={leave}>
       <div className="panel p-5">
         <div className="flex items-baseline justify-between">
           <div>
@@ -392,11 +448,13 @@ export default function MultiScreen() {
           <span className="text-[11px] text-[#8a8a8a]">{status}</span>
         </div>
       </div>
+      </Lobby>
     );
   }
 
   // ── connecting ──
   return (
+    <Lobby onExit={leave}>
     <div className="panel p-5">
       <div className="label">Multiplayer · Lig</div>
       {role === "host" && !connected && (
@@ -408,20 +466,10 @@ export default function MultiScreen() {
       {role === "join" && !connected && <div className="mt-2 text-[12px] text-[#a0a0a0]">Bağlanılıyor...</div>}
       {connected && <div className="mt-2 text-[12px] text-[#7fd98a]">Bağlandı.</div>}
       {status && <div className="mt-2 text-[11px] text-[#a0a0a0]">{status}</div>}
-      <button
-        className="btn mt-4"
-        onClick={() => {
-          peerRef.current?.destroy();
-          setRole("idle");
-          setPhase("lobby");
-          setConnected(false);
-          setMultiplayer(false, false);
-          setMpSend(null);
-          go("home");
-        }}
-      >
-        Çık
+      <button className="btn mt-4" onClick={leave}>
+        Odadan çık
       </button>
     </div>
+    </Lobby>
   );
 }

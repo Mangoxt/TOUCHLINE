@@ -8,6 +8,7 @@ import { Icon } from "./icons";
 
 export default function StartScreen({ world }: { world: World }) {
   const startCareer = useGame((s) => s.startCareer);
+  const startMultiplayer = useGame((s) => s.startMultiplayer);
   const [leagueId, setLeagueId] = useState("eng1");
   const [clubId, setClubId] = useState<string | null>(null);
   const [manager, setManager] = useState("");
@@ -148,6 +149,12 @@ export default function StartScreen({ world }: { world: World }) {
             <button className="btn btn-primary mt-3 w-full" disabled={!clubId} onClick={() => clubId && startCareer(clubId, manager)}>
               Görevi kabul et <Icon name="arrowRight" size={13} />
             </button>
+            <button className="btn mt-2 w-full" disabled={!clubId} onClick={() => clubId && startMultiplayer(clubId, manager)}>
+              <Icon name="user" size={13} /> Arkadaşla oyna · Multiplayer
+            </button>
+            <div className="mt-1.5 text-center text-[10px] text-[#7e7e7e]">
+              Seçtiğin kulüple lobiye girersin. Ortak ligi sen seçer, arkadaşın başka bir kulüp alır. Hile kapalıdır.
+            </div>
             <div className="mt-2 text-center text-[10px] text-[#7e7e7e]">
               Kariyer bu tarayıcıda kaydedilir. Hesap gerekmez.
             </div>

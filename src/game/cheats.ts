@@ -7,7 +7,16 @@ import type { Career } from "../types";
  * Console cheats. Open the browser console and type __hile.yardim().
  */
 
+const LOCKED = "Multiplayer açıkken hile kapalıdır.";
+
+/** Cheats are off for the whole multiplayer session. */
+function locked(): boolean {
+  const s = useGame.getState();
+  return s.multiplayer || s.screen === "multi";
+}
+
 function mutate(fn: (c: Career) => void): string {
+  if (locked()) return LOCKED;
   const s = useGame.getState();
   if (!s.career) return "Önce bir kariyer başlat.";
   const next: Career = structuredClone(s.career);
@@ -40,6 +49,7 @@ const HELP = [
   "__hile.al('mbappe')       → isim veya id ile oyuncuyu bedava al",
   "__hile.emekli()           → kariyeri bitir (emekli ol)",
   "__hile.sifirla()          → kaydı sil, yeni kariyere dön",
+  "Multiplayer açıkken hile komutları çalışmaz.",
 ].join("\n");
 
 export const cheats = {
@@ -49,6 +59,7 @@ export const cheats = {
   },
 
   para(amount = 100_000_000) {
+    if (locked()) return LOCKED;
     let out = "";
     mutate((c) => {
       const fin = c.finances[c.clubId];
@@ -61,6 +72,7 @@ export const cheats = {
   },
 
   moral(value = 100) {
+    if (locked()) return LOCKED;
     const v = Math.max(0, Math.min(100, Math.round(value)));
     let n = 0;
     mutate((c) => {
@@ -76,6 +88,7 @@ export const cheats = {
   },
 
   guc(value = 90) {
+    if (locked()) return LOCKED;
     const v = Math.max(30, Math.min(99, Math.round(value)));
     let n = 0;
     mutate((c) => {
@@ -94,6 +107,7 @@ export const cheats = {
   },
 
   sifa() {
+    if (locked()) return LOCKED;
     let n = 0;
     mutate((c) => {
       for (const p of Object.values(c.players)) {
@@ -108,6 +122,7 @@ export const cheats = {
   },
 
   kadro() {
+    if (locked()) return LOCKED;
     let out = "";
     mutate((c) => {
       const t = c.tactics[c.clubId];
@@ -122,6 +137,7 @@ export const cheats = {
   },
 
   al(query: string) {
+    if (locked()) return LOCKED;
     if (!query) return "Bir isim veya oyuncu id'si yaz. Örnek: __hile.al('mbappe')";
     const needle = norm(String(query));
     let out = "";
@@ -142,11 +158,13 @@ export const cheats = {
   },
 
   emekli() {
+    if (locked()) return LOCKED;
     useGame.getState().retire();
     return "Emekli oldun. Kariyer bitti.";
   },
 
   sifirla() {
+    if (locked()) return LOCKED;
     void useGame.getState().reset();
     return "Kayıt silindi.";
   },
