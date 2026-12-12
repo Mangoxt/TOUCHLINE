@@ -18,6 +18,7 @@ import Fixtures from "./Fixtures";
 import Club from "./Club";
 import Inbox from "./Inbox";
 import News from "./News";
+import MatchScreen from "./MatchScreen";
 
 type Player = { peer: string; manager: string; clubId: string; host?: boolean };
 type WeekResult = { home: string; away: string; hg: number; ag: number };
@@ -89,6 +90,7 @@ function Lobby({ children, onExit }: { children: ReactNode; onExit: () => void }
 export default function MultiScreen() {
   const career = useGame((s) => s.career);
   const screen = useGame((s) => s.screen);
+  const live = useGame((s) => s.live);
   const exitMultiplayer = useGame((s) => s.exitMultiplayer);
   const setMultiplayer = useGame((s) => s.setMultiplayer);
   const setMpSend = useGame((s) => s.setMpSend);
@@ -127,6 +129,9 @@ export default function MultiScreen() {
   const guestTacticsRef = useRef<Map<string, { formation: string; mentality: number }>>(new Map());
   /** Fixture this player is already playing. Stops a second match in the same week. */
   const playingRef = useRef<string | null>(null);
+  /** Fixture the player is watching now, reported to the room when the match ends. */
+  const watchFxRef = useRef<string | null>(null);
+  const lastLiveRef = useRef<ReturnType<typeof useGame.getState>["live"]>(null);
 
   useEffect(() => {
     return () => {
@@ -363,6 +368,33 @@ export default function MultiScreen() {
       .filter((e) => !/kaçtı|kurtardı|auta|direğe/.test(e.text))
       .map((e) => ({ min: e.min, side: e.side, text: e.text }));
 
+  useEffect(() => {
+    if (live) lastLiveRef.current = live;
+  }, [live]);
+
+  /** After a watched match, report its score to the room. */
+  useEffect(() => {
+    if (screen === "match") return;
+    const fixtureId = watchFxRef.current;
+    if (!fixtureId) return;
+    watchFxRef.current = null;
+    const l = lastLiveRef.current;
+    if (!l) return;
+    const note: MatchNote = { fixtureId, hg: l.hg, ag: l.ag, goals: goalNotes(l) };
+    resultsRef.current.set(fixtureId, note);
+    setMyResult(note);
+    if (roleRef.current === "join") {
+      send({ type: "result", ...note });
+      setStatus("Sonucun gönderildi. Diğer oyuncular bekleniyor…");
+    } else {
+      const fx = now()?.fixtures.find((f) => f.id === fixtureId);
+      // A match between two players must reach both sides with the same score.
+      if (fx && isPvp(fx)) sendToAll({ type: "match", ...note });
+      broadcastLive();
+      maybeFinalize();
+    }
+  }, [screen]);
+
   /** Host: build the week board (who played, who waits) and send it to everyone. */
   const broadcastLive = () => {
     if (roleRef.current !== "host") return;
@@ -386,37 +418,37 @@ export default function MultiScreen() {
     sendToAll({ type: "live", round: r, entries });
   };
 
-  /** Host only: play a player-vs-player fixture and send the same score to everyone. */
+  /** Host only: the host watches a player-vs-player fixture and shares the score. */
   const resolvePvp = (fixtureId: string) => {
     if (roleRef.current !== "host" || resultsRef.current.has(fixtureId)) return;
     const c = now();
     const fx = c?.fixtures.find((f) => f.id === fixtureId);
     if (!c || !fx) return;
+    if (watchFxRef.current === fixtureId) return;
     const owners = playersRef.current.filter((p) => p.clubId === fx.home || p.clubId === fx.away);
     if (owners.length < 2) return;
     if (!owners.every((o) => readyRef.current.has(o.clubId))) return;
 
     // Use the guest's own tactics, not the host's copy of that club.
-    const clone = structuredClone(c);
-    for (const [club, t] of guestTacticsRef.current) {
-      const tc = clone.tactics[club];
-      if (!tc) continue;
-      if (t.formation && t.formation !== tc.formation) {
-        tc.formation = t.formation;
-        const { lineup, bench } = autoLineup(clone, club, t.formation);
-        tc.lineup = lineup;
-        tc.bench = bench;
+    useGame.getState().updateMpCareer((next) => {
+      for (const [club, t] of guestTacticsRef.current) {
+        const tc = next.tactics[club];
+        if (!tc) continue;
+        if (t.formation && t.formation !== tc.formation) {
+          tc.formation = t.formation;
+          const { lineup, bench } = autoLineup(next, club, t.formation);
+          tc.lineup = lineup;
+          tc.bench = bench;
+        }
+        tc.mentality = t.mentality;
       }
-      tc.mentality = t.mentality;
-    }
+    });
 
-    const res = simulateMatch(clone, fx, { detailed: true });
-    const note: MatchNote = { fixtureId, hg: res.hg, ag: res.ag, goals: goalNotes(res) };
-    resultsRef.current.set(fixtureId, note);
-    sendToAll({ type: "match", ...note });
-    if (myClubRef.current === fx.home || myClubRef.current === fx.away) setMyResult(note);
-    broadcastLive();
-    maybeFinalize();
+    const res = simulateMatch(useGame.getState().career!, fx, { detailed: true });
+    watchFxRef.current = fixtureId;
+    lastLiveRef.current = res;
+    setWaitingHost(true);
+    useGame.setState({ live: res, liveFixture: fx, screen: "match" });
   };
 
   const maybeFinalize = () => {
@@ -609,17 +641,12 @@ export default function MultiScreen() {
       return;
     }
 
+    // Watch the match on the pitch. The score goes to the room when it ends.
     const res = simulateMatch(cur, fx, { detailed: true });
-    const note: MatchNote = { fixtureId: fx.id, hg: res.hg, ag: res.ag, goals: goalNotes(res) };
-    resultsRef.current.set(fx.id, note);
-    setMyResult(note);
-    if (roleRef.current === "join") send({ type: "result", ...note });
-    if (roleRef.current === "host") {
-      broadcastLive();
-      maybeFinalize();
-    } else {
-      setStatus("Sonucun gönderildi. Diğer oyuncular bekleniyor…");
-    }
+    watchFxRef.current = fx.id;
+    lastLiveRef.current = res;
+    setStatus("");
+    useGame.setState({ live: res, liveFixture: fx, screen: "match" });
   };
 
   const patchTactics = (patch: Partial<Tactics>) => {
@@ -785,6 +812,15 @@ export default function MultiScreen() {
           {!isHost && <div className="mt-3 text-[11px] text-[#a0a0a0]">Ev sahibi ligi başlatacak…</div>}
         </div>
       </Lobby>
+    );
+  }
+
+  // A watched multiplayer match opens the same match screen as single player.
+  if (screen === "match" && live) {
+    return (
+      <Shell>
+        <MatchScreen />
+      </Shell>
     );
   }
 

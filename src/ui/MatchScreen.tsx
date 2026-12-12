@@ -49,10 +49,6 @@ export default function MatchScreen() {
   const live = useGame((s) => s.live);
   const endMatch = useGame((s) => s.endMatch);
   const secondHalf = useGame((s) => s.secondHalf);
-  const multiplayer = useGame((s) => s.multiplayer);
-  const isHost = useGame((s) => s.isHost);
-  const mpSend = useGame((s) => s.mpSend);
-  const setMpHalfHost = useGame((s) => s.setMpHalfHost);
   const [halfPlan, setHalfPlan] = useState<{ outId?: string; inId?: string; shout: "push" | "calm" | "hold" }>({
     shout: "push",
   });
@@ -516,16 +512,10 @@ export default function MatchScreen() {
                   className="btn btn-primary mt-3 w-full"
                   onClick={() => {
                     const dec = { ...halfPlan };
-                    if (multiplayer) {
-                      if (isHost) setMpHalfHost(dec);
-                      else {
-                        mpSend?.({ type: "half", side: userHome ? 0 : 1, ...dec });
-                      }
-                    } else {
-                      secondHalf(dec);
-                    }
+                    // Multiplayer watches its own match, so the break works as in single player.
+                    secondHalf(dec);
                     setHalfPlan({ shout: "push" });
-                    if (!multiplayer) setPlaying(true);
+                    setPlaying(true);
                   }}
                 >
                   İkinci yarıyı başlat <Icon name="arrowRight" size={12} />

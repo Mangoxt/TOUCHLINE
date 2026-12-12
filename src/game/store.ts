@@ -372,7 +372,8 @@ const createGameStore = () =>
       const next = structuredClone(career);
       finishMatch(next, live);
       set({ career: next, live: null, liveFixture: null, screen: "home" });
-      persist(next);
+      // The multiplayer career is temporary: never write it to the save.
+      if (!get().multiplayer) persist(next);
     } catch (err) {
       console.error("endMatch failed", err);
       set({ toast: "Could not finish the match: " + String(err) });
@@ -431,7 +432,7 @@ const createGameStore = () =>
       scorers: [...live.scorers.filter((s) => s.min <= 45), ...rest.scorers],
     };
     set({ career: next, live: merged });
-    persist(next);
+    if (!get().multiplayer) persist(next);
   },
 
   setMultiplayer: (on, host) => set({ multiplayer: on, isHost: host }),
