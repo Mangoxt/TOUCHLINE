@@ -124,6 +124,9 @@ export default function Home() {
                   <button className="btn btn-ghost" onClick={() => go("training")}>
                     <Icon name="chart" size={12} /> Antrenman
                   </button>
+                  <button className="btn btn-ghost" onClick={() => go("multi")}>
+                    <Icon name="inbox" size={12} /> Multiplayer
+                  </button>
                   <span className="num ml-auto hidden text-[10px] text-white/35 sm:block">
                     {played}/{totalMatches} maç · %{progress}
                   </span>

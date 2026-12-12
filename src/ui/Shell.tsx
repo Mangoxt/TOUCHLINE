@@ -14,11 +14,11 @@ const NAV: NavItem[] = [
   { id: "transfers", label: "Transfer", icon: "transfers", short: "Transfer" },
   { id: "fixtures", label: "Fikstür", icon: "fixtures", short: "Fikstür" },
   { id: "table", label: "Lig", icon: "table", short: "Lig" },
+  { id: "multi", label: "Multiplayer", icon: "inbox", short: "Multi" },
   { id: "morale", label: "Soyunma Odası", icon: "heart", short: "Moral" },
   { id: "training", label: "Antrenman", icon: "chart", short: "Antrenman" },
   { id: "inbox", label: "Mesajlar", icon: "inbox", short: "Kutu" },
   { id: "club", label: "Kulüp", icon: "club", short: "Kulüp" },
-  { id: "multi", label: "Multiplayer", icon: "inbox", short: "Multi" },
 ];
 
 const TITLES: Partial<Record<Screen, string>> = {
