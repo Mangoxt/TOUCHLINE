@@ -22,6 +22,7 @@ import { ensureSpecialPlayer } from "./specialPlayers";
 export type Screen =
   | "home"
   | "inbox"
+  | "news"
   | "squad"
   | "tactics"
   | "training"

@@ -180,6 +180,14 @@ export interface PressState {
   history: { date: string; question: string; answer: string }[];
 }
 
+export interface NewsItem {
+  id: string;
+  date: string;
+  kind: "mac" | "transfer" | "lig" | "kulup";
+  title: string;
+  body: string;
+}
+
 export interface Career {
   version: number;
   manager: string;
@@ -208,6 +216,8 @@ export interface Career {
   boardConfidence: number;
   seasonOver: boolean;
   retired?: boolean;
+  /** World news: other matches, transfers and league stories. */
+  news?: NewsItem[];
 }
 
 export interface MatchEvent {

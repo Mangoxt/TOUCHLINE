@@ -61,7 +61,15 @@ export default function Home() {
         <div className="relative grid gap-0 lg:grid-cols-[1.55fr_1fr]">
           <div className="border-b border-white/[0.08] p-5 sm:p-6 lg:border-b-0 lg:border-r">
             <div className="flex items-center justify-between">
-              <span className="eyebrow">{next ? (daysAway === 0 ? "Maç günü" : "Sıradaki maç") : "Sezon bitti"}</span>
+              <span className="eyebrow">
+                {next
+                  ? daysAway === 0
+                    ? "Maç günü"
+                    : daysAway >= 7 && career.windowOpen
+                      ? "Sezon öncesi · pencere açık"
+                      : "Sıradaki maç"
+                  : "Sezon bitti"}
+              </span>
               <div className="flex items-center gap-2">
                 {form.length > 0 && <FormDots form={form} size={15} />}
                 <span className="text-[9px] uppercase tracking-[0.16em] text-white/35">{league.name}</span>

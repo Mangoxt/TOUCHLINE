@@ -3,6 +3,7 @@ import { applyResult, condition, roleRating, teamStrength } from "./core";
 import { formationById } from "./formations";
 import { hashSeed, makeRng, pick, weighted, type Rng } from "./rng";
 import { keepSpecialMorale } from "./specialPlayers";
+import { addNews } from "./news";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -411,7 +412,8 @@ export function quickScore(career: Career, fx: Fixture, rng: Rng): [number, numb
   const sA = teamStrength(career, fx.away, career.tactics[fx.away] ?? t);
   const lh = clamp(1.35 * Math.pow(sH.att / Math.max(40, sA.def), 1.6), 0.25, 4.2);
   const la = clamp(1.15 * Math.pow(sA.att / Math.max(40, sH.def), 1.6), 0.2, 4);
-  return [poisson(rng, lh), poisson(rng, la)];
+  // Cap the tail: a 9-0 result should stay very rare.
+  return [Math.min(7, poisson(rng, lh)), Math.min(6, poisson(rng, la))];
 }
 
 function poisson(rng: Rng, lambda: number) {
@@ -526,6 +528,7 @@ export function commitMatch(career: Career, res: MatchResult) {
 export function simulateDay(career: Career, date: string, skipClub?: string) {
   const rng = makeRng(hashSeed(date + career.season));
   let n = 0;
+  const stories: { title: string; body: string; weight: number }[] = [];
   for (const fx of career.fixtures) {
     if (fx.date !== date || fx.played) continue;
     if (skipClub && (fx.home === skipClub || fx.away === skipClub)) continue;
@@ -535,7 +538,36 @@ export function simulateDay(career: Career, date: string, skipClub?: string) {
     fx.ag = ag;
     applyResult(career, fx, hg, ag);
     n++;
+
+    // Only the loud results and the big clubs become news.
+    const home = career.clubs[fx.home];
+    const away = career.clubs[fx.away];
+    const diff = Math.abs(hg - ag);
+    const topClash = home.reputation >= 84 && away.reputation >= 84;
+    const sameLeague = fx.leagueId === career.leagueId;
+    const leagueName = career.leagues[fx.leagueId]?.name ?? "Lig";
+    const homeWon = hg > ag;
+    const winner = homeWon ? home : away;
+    const loser = homeWon ? away : home;
+    const line = homeWon ? `${hg}-${ag}` : `${ag}-${hg}`;
+    if (diff >= 4) {
+      stories.push({
+        weight: diff * 2 + (sameLeague ? 8 : 0) + (topClash ? 4 : 0),
+        title: homeWon ? `${winner.name}, ${loser.name}'i ${line} yendi` : `${winner.name}, ${loser.name} deplasmanında ${line} kazandı`,
+        body: `${leagueName} maçında ${winner.name}, ${loser.name} karşısında ${line} galip geldi.`,
+      });
+    } else if (topClash) {
+      stories.push({
+        weight: 5 + (sameLeague ? 8 : 0),
+        title: `${home.name} ${hg}-${ag} ${away.name}`,
+        body: `${leagueName} zirve mücadelesi: ${home.name} ile ${away.name} arasındaki maç ${hg}-${ag} bitti.`,
+      });
+    }
   }
+  // One story a day, the most important one.
+  stories.sort((a, b) => b.weight - a.weight);
+  const top = stories[0];
+  if (top) addNews(career, { date, kind: "mac", title: top.title, body: top.body });
   return n;
 }
 

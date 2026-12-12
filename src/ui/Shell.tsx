@@ -12,6 +12,7 @@ const NAV: NavItem[] = [
   { id: "squad", label: "Kadro", icon: "squad", short: "Kadro" },
   { id: "tactics", label: "Taktik", icon: "tactics", short: "Taktik" },
   { id: "transfers", label: "Transfer", icon: "transfers", short: "Transfer" },
+  { id: "news", label: "Haberler", icon: "bell", short: "Haber" },
   { id: "fixtures", label: "Fikstür", icon: "fixtures", short: "Fikstür" },
   { id: "table", label: "Lig", icon: "table", short: "Lig" },
   { id: "morale", label: "Soyunma Odası", icon: "heart", short: "Moral" },
@@ -23,6 +24,7 @@ const NAV: NavItem[] = [
 const TITLES: Partial<Record<Screen, string>> = {
   home: "Genel Bakış",
   inbox: "Mesajlar",
+  news: "Haberler",
   squad: "Kadro",
   tactics: "Taktik",
   training: "Antrenman",

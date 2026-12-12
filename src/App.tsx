@@ -4,6 +4,7 @@ import Shell from "./ui/Shell";
 import StartScreen from "./ui/StartScreen";
 import Home from "./ui/Home";
 import Inbox from "./ui/Inbox";
+import News from "./ui/News";
 import Squad from "./ui/Squad";
 import Tactics from "./ui/Tactics";
 import Training from "./ui/Training";
@@ -97,6 +98,7 @@ export default function App() {
       <Shell>
         {screen === "home" && <Home />}
         {screen === "inbox" && <Inbox />}
+        {screen === "news" && <News />}
         {screen === "squad" && <Squad />}
         {screen === "tactics" && <Tactics />}
         {screen === "training" && <Training />}

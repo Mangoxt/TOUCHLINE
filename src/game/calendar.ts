@@ -4,7 +4,7 @@ import { addDays } from "./core";
 export const SEASON_START = "2026-08-15";
 
 /** Double round robin fixture list with dates spread across the season. */
-export function buildFixtures(leagues: WorldLeague[], season: number): Fixture[] {
+export function buildFixtures(leagues: WorldLeague[], season: number, startDate = SEASON_START): Fixture[] {
   const all: Fixture[] = [];
   for (const lg of leagues) {
     const ids = [...lg.clubIds];
@@ -26,7 +26,7 @@ export function buildFixtures(leagues: WorldLeague[], season: number): Fixture[]
     const full = [...rounds, ...second];
     const spacing = Math.max(4, Math.min(9, Math.floor(285 / full.length)));
     full.forEach((rnd, i) => {
-      const date = addDays(SEASON_START, i * spacing);
+      const date = addDays(startDate, i * spacing);
       rnd.forEach(([home, away], j) => {
         all.push({
           id: `${lg.id}-${season}-${i}-${j}`,

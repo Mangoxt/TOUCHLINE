@@ -7,6 +7,7 @@ import { caColor } from "../game/core";
 const ACTIONS: { id: Screen; label: string; icon: IconName; hint: string }[] = [
   { id: "home", label: "Genel Bakış", icon: "home", hint: "Panel" },
   { id: "inbox", label: "Gelen Kutusu", icon: "inbox", hint: "Mesajlar" },
+  { id: "news", label: "Haberler", icon: "bell", hint: "Dünya" },
   { id: "squad", label: "Kadro", icon: "squad", hint: "Oyuncular" },
   { id: "tactics", label: "Taktik", icon: "tactics", hint: "Diziliş" },
   { id: "training", label: "Antrenman", icon: "chart", hint: "Gelişim" },

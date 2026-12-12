@@ -1,6 +1,7 @@
 import type { Career, Finance, Fixture, GPlayer } from "../types";
 import { applyResult, autoLineup, marketValue, money, wageFor } from "./core";
-import { buildFixtures, SEASON_START } from "./calendar";
+import { buildFixtures, inWindow, SEASON_START } from "./calendar";
+import { addNews } from "./news";
 import { generateYouth } from "./newCareer";
 import { buildPress } from "./morale";
 import { keepSpecialMorale } from "./specialPlayers";
@@ -34,25 +35,34 @@ export function lastSeasonDate(career: Career) {
   return career.fixtures.reduce((m, f) => (f.date > m ? f.date : m), SEASON_START);
 }
 
+/** Play every fixture that is still open, so the tables are complete. */
+function finishLeftovers(career: Career) {
+  const dates = [...new Set(career.fixtures.filter((f) => !f.played).map((f) => f.date))].sort();
+  for (const d of dates) simulateDay(career, d, career.clubId);
+}
+
 /** Advance to the user's next match. Returns the fixture to play, if any. */
 export function advanceToNextMatch(career: Career, maxDays = 400): Fixture | undefined {
+  // The other matches of today must be played as well, or they stay open forever.
+  simulateDay(career, career.date, career.clubId);
   // A fixture can already be due today; never skip it.
   const due = userFixtureOn(career, career.date);
   if (due) return due;
   const endDate = lastSeasonDate(career);
   for (let i = 0; i < maxDays; i++) {
-    if (career.date >= endDate) {
-      if (career.fixtures.every((f) => f.played)) {
-        career.seasonOver = true;
-        return undefined;
-      }
-    }
     career.date = addDaysLocal(career.date, 1);
     simulateDay(career, career.date, career.clubId);
     weeklyTasks(career, career.date);
     const fx = userFixtureOn(career, career.date);
     if (fx) return fx;
+    if (career.date >= endDate && !nextUserFixture(career)) {
+      finishLeftovers(career);
+      career.seasonOver = true;
+      return undefined;
+    }
   }
+  finishLeftovers(career);
+  if (!nextUserFixture(career)) career.seasonOver = true;
   return undefined;
 }
 
@@ -69,6 +79,21 @@ export function isMonday(iso: string) {
 export function weeklyTasks(career: Career, date: string) {
   if (!isMonday(date)) return;
   const rng = makeRng(hashSeed("week" + date + career.season));
+
+  // The transfer window follows the calendar: summer, winter, and the short
+  // window at the end of the season.
+  const open = inWindow(date);
+  if (open !== career.windowOpen) {
+    career.windowOpen = open;
+    addNews(career, {
+      date,
+      kind: "transfer",
+      title: open ? "Transfer penceresi açıldı" : "Transfer penceresi kapandı",
+      body: open
+        ? "Kulüpler artık oyuncu alıp satabilir. Penceresi açık olan kulüpler görüşmelere başladı."
+        : "Transfer penceresi kapandı. Yeni anlaşmalar bir sonraki döneme kaldı.",
+    });
+  }
   const training = career.training ?? { focus: "balanced" as const, intensity: 1 as const };
   const recovery = [13, 9, 5][training.intensity] ?? 9;
   const injuryRisk = [0.02, 0.035, 0.062][training.intensity] ?? 0.035;
@@ -169,9 +194,17 @@ function aiTransfer(career: Career, rng: () => number) {
   const p = pool[rint(rng, 0, pool.length - 1)];
   const fin = career.finances[buyer.id];
   if (!fin || fin.transferBudget < p.value) return;
-  movePlayer(career, p.id, buyer.id, p.value);
-  fin.transferBudget -= p.value;
-  career.finances[seller.id].transferBudget += p.value;
+  const fee = p.value;
+  movePlayer(career, p.id, buyer.id, fee);
+  fin.transferBudget -= fee;
+  career.finances[seller.id].transferBudget += fee;
+  const m = (v: number) => `${Math.round(v / 100_000) / 10}M €`;
+  addNews(career, {
+    date: career.date,
+    kind: "transfer",
+    title: `${buyer.name}, ${p.name}'i aldı`,
+    body: `${seller.name}, ${p.name} için ${m(fee)} bonservis aldı. Oyuncu ${buyer.name} ile anlaştı.`,
+  });
 }
 
 export function movePlayer(career: Career, playerId: string, toClubId: string, fee: number) {
@@ -329,6 +362,8 @@ export function finishMatch(career: Career, result: Parameters<typeof commitMatc
   career.press = career.press ?? { pending: [], history: [] };
   career.press.pending = buildPress(career);
 
+  // The rest of today's matches must be played before the clock moves on.
+  simulateDay(career, career.date, career.clubId);
   career.date = addDaysLocal(career.date, 1);
   simulateDay(career, career.date, career.clubId);
   weeklyTasks(career, career.date);
@@ -336,17 +371,14 @@ export function finishMatch(career: Career, result: Parameters<typeof commitMatc
 
 /** Start a new season: age players, expire contracts, promote and relegate, rebuild fixtures. */
 export function startNewSeason(career: Career) {
+  // Keep the finished tables: promotion and relegation read them.
+  const finalTables = career.tables ?? {};
+  const oldLeagueId = career.leagueId;
+  const oldSeason = career.season;
+
   career.season += 1;
   career.seasonOver = false;
-  career.tables = {};
   career.offers = [];
-
-  for (const lg of Object.values(career.leagues)) {
-    career.tables[lg.id] = {};
-    for (const id of lg.clubIds) {
-      career.tables[lg.id][id] = { clubId: id, pl: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, form: [] };
-    }
-  }
 
   // Promotion and relegation between tiers of the same country.
   const pairs: [string, string][] = [
@@ -357,24 +389,39 @@ export function startNewSeason(career: Career) {
     ["fra1", "fra2"],
   ];
   for (const [topId, secondId] of pairs) {
-    const top = career.tables[topId];
-    const second = career.tables[secondId];
+    const top = finalTables[topId];
+    const second = finalTables[secondId];
     if (!top || !second) continue;
-    const sortedTop = Object.values(top).sort((a, b) => b.pts - a.pts);
-    const sortedSecond = Object.values(second).sort((a, b) => b.pts - a.pts);
-    const down = sortedTop.slice(-3).map((r) => r.clubId);
-    const up = sortedSecond.slice(0, 3).map((r) => r.clubId);
+    const sortedTop = Object.values(top)
+      .filter((r) => r.pl > 0)
+      .sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga));
+    const sortedSecond = Object.values(second)
+      .filter((r) => r.pl > 0)
+      .sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga));
+    if (sortedTop.length < 4 || sortedSecond.length < 4) continue;
     const topLeague = career.leagues[topId];
     const secondLeague = career.leagues[secondId];
+    if (!topLeague || !secondLeague) continue;
+    const down = sortedTop.slice(-3).map((r) => r.clubId);
+    const up = sortedSecond.slice(0, 3).map((r) => r.clubId);
     for (const id of down) {
       topLeague.clubIds = topLeague.clubIds.filter((x) => x !== id);
-      secondLeague.clubIds.push(id);
+      if (!secondLeague.clubIds.includes(id)) secondLeague.clubIds.push(id);
       career.clubs[id].leagueId = secondId;
     }
     for (const id of up) {
       secondLeague.clubIds = secondLeague.clubIds.filter((x) => x !== id);
-      topLeague.clubIds.push(id);
+      if (!topLeague.clubIds.includes(id)) topLeague.clubIds.push(id);
       career.clubs[id].leagueId = topId;
+    }
+  }
+
+  // Fresh tables, built from the new league membership.
+  career.tables = {};
+  for (const lg of Object.values(career.leagues)) {
+    career.tables[lg.id] = {};
+    for (const id of lg.clubIds) {
+      career.tables[lg.id][id] = { clubId: id, pl: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, form: [] };
     }
   }
 
@@ -398,11 +445,38 @@ export function startNewSeason(career: Career) {
   }
 
   career.leagueId = career.clubs[career.clubId].leagueId;
-  career.fixtures = buildFixtures(Object.values(career.leagues), career.season).map((f) => ({ ...f }) as Fixture);
-  career.date = addDaysLocal(SEASON_START, 0);
-  career.date = `${career.season}-08-15`;
+  const firstMatchDay = `${career.season}-08-15`;
+  career.fixtures = buildFixtures(Object.values(career.leagues), career.season, firstMatchDay);
+  // Pre-season: the transfer window is open and the first match is weeks away.
+  career.date = `${career.season}-07-01`;
   career.windowOpen = true;
+  career.lastMatchId = null;
+  career.seasonOver = false;
   career.boardConfidence = clamp(career.boardConfidence, 20, 90);
+
+  // A new target from the new squad strength.
+  const leagueNow = career.leagues[career.leagueId];
+  if (leagueNow) {
+    const strength = (id: string) => {
+      const ids = career.squads[id] ?? [];
+      const ca = ids
+        .map((pid) => career.players[pid]?.ca ?? 0)
+        .sort((a, b) => b - a)
+        .slice(0, 11);
+      return ca.length ? ca.reduce((a, b) => a + b, 0) / ca.length : 40;
+    };
+    const ranked = [...leagueNow.clubIds].sort((a, b) => strength(b) - strength(a));
+    const rank = ranked.indexOf(career.clubId) + 1;
+    const size = leagueNow.clubIds.length;
+    career.boardTarget =
+      rank <= 2
+        ? "Şampiyon ol"
+        : rank <= 5
+          ? `İlk ${Math.max(3, Math.round(size * 0.15))} içinde bitir`
+          : rank <= 10
+            ? "İlk yarıyı bitir"
+            : "Küme düşmekten kurtul";
+  }
 
   for (const club of Object.values(career.clubs)) {
     const t = career.tactics[club.id];
@@ -421,10 +495,29 @@ export function startNewSeason(career: Career) {
     id: `season-${career.season}`,
     date: career.date,
     from: "Yönetim",
-    subject: `Sezon ${career.season}/${(career.season + 1) % 100}`,
-    body: `Yeni sezon bugün başlıyor. Hedef: ${career.boardTarget}. Kadroyu gözden geçir, sözleşmeleri yenile ve transfer penceresi kapanmadan hamle yap.`,
+    subject: `Sezon ${career.season}/${(career.season + 1) % 100} hazırlığı başladı`,
+    body: `Yeni sezon hazırlığı bugün başlıyor. İlk lig maçı 15 Ağustos. Hedef: ${career.boardTarget}. Transfer penceresi açık; kadroyu gözden geçir, sözleşmeleri yenile ve hamlelerini yap.`,
     read: false,
     tone: "board",
+  });
+
+  // Season stories in the news feed.
+  const champion = Object.values(finalTables[oldLeagueId] ?? {})
+    .filter((r) => r.pl > 0)
+    .sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga))[0];
+  if (champion) {
+    addNews(career, {
+      date: career.date,
+      kind: "lig",
+      title: `${career.clubs[champion.clubId].name} ${oldSeason}/${(oldSeason + 1) % 100} sezonunun şampiyonu`,
+      body: `${career.leagues[oldLeagueId]?.name ?? "Lig"} ligini ${champion.pts} puanla ${career.clubs[champion.clubId].name} kazandı.`,
+    });
+  }
+  addNews(career, {
+    date: career.date,
+    kind: "lig",
+    title: `Sezon ${career.season}/${(career.season + 1) % 100} hazırlıkları başladı`,
+    body: `Yeni sezon 15 Ağustos'ta başlıyor. Transfer penceresi açık, kulüpler kadrolarını kuruyor.`, 
   });
 }
 
