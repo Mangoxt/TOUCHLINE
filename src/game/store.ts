@@ -198,7 +198,8 @@ const createGameStore = () =>
       liveFixture: null,
       mpTemp: true,
       mpReturn: get().career,
-      multiplayer: false,
+      // Cheats are off from the moment the lobby opens.
+      multiplayer: true,
       isHost: false,
       mpSend: null,
     });
@@ -307,6 +308,11 @@ const createGameStore = () =>
   },
 
   continueGame: () => {
+    const state = get();
+    if (state.multiplayer) {
+      set({ toast: "Multiplayer liginde haftaları hafta kartından oynatırsın." });
+      return;
+    }
     const career = get().career;
     if (!career) return;
     if (get().live) {
@@ -333,8 +339,12 @@ const createGameStore = () =>
   },
 
   playMatch: () => {
-    const { career, live } = get();
+    const { career, live, multiplayer } = get();
     if (!career) return;
+    if (multiplayer) {
+      set({ toast: "Multiplayer maçını hafta kartındaki \u201cMaçı oyna\u201d düğmesiyle oynarsın." });
+      return;
+    }
     if (live) {
       set({ screen: "match" });
       return;

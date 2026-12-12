@@ -24,6 +24,7 @@ export default function App() {
   const world = useGame((s) => s.world);
   const career = useGame((s) => s.career);
   const screen = useGame((s) => s.screen);
+  const multiplayer = useGame((s) => s.multiplayer);
   const loading = useGame((s) => s.loading);
   const init = useGame((s) => s.init);
   const togglePalette = useGame((s) => s.togglePalette);
@@ -81,8 +82,8 @@ export default function App() {
 
   if (!career) return <StartScreen world={world} />;
 
-  // The multiplayer lobby stands apart from the club screens: no in-game menu.
-  if (screen === "multi") return <MultiScreen />;
+  // A multiplayer session owns the screen: lobby first, then the full game.
+  if (multiplayer) return <MultiScreen />;
 
   if (screen === "retired" || career.retired) return <Retired />;
 

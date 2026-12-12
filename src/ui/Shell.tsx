@@ -75,6 +75,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const continueGame = useGame((s) => s.continueGame);
   const openPalette = useGame((s) => s.togglePalette);
   const startMultiplayer = useGame((s) => s.startMultiplayer);
+  const multiplayer = useGame((s) => s.multiplayer);
   const [menu, setMenu] = useState(false);
   if (!career) return null;
 
@@ -129,14 +130,16 @@ export default function Shell({ children }: { children: ReactNode }) {
               <span className={`h-1.5 w-1.5 ${career.windowOpen ? "live-dot bg-white" : "bg-white/25"}`} />
               {career.windowOpen ? "Pencere açık" : "Pencere kapalı"}
             </span>
-            <button
-              onClick={() => startMultiplayer(career.clubId, career.manager)}
-              className="flex h-8 items-center gap-1.5 border border-white/12 px-2.5 text-[10.5px] text-white/60 transition hover:border-white/40 hover:text-white"
-              title="Multiplayer lobisi"
-            >
-              <Icon name="user" size={12} />
-              <span className="hidden sm:inline">Lobi</span>
-            </button>
+            {!multiplayer && (
+              <button
+                onClick={() => startMultiplayer(career.clubId, career.manager)}
+                className="flex h-8 items-center gap-1.5 border border-white/12 px-2.5 text-[10.5px] text-white/60 transition hover:border-white/40 hover:text-white"
+                title="Multiplayer lobisi"
+              >
+                <Icon name="user" size={12} />
+                <span className="hidden sm:inline">Lobi</span>
+              </button>
+            )}
             <button
               onClick={openPalette}
               className="grid h-8 w-8 place-items-center border border-white/12 text-white/60 transition hover:border-white/40 hover:text-white"
@@ -144,7 +147,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             >
               <Icon name="search" size={13} />
             </button>
-            {screen !== "match" && (
+            {screen !== "match" && !multiplayer && (
               <button className="btn btn-primary !px-4" onClick={continueGame}>
                 Devam <Icon name="arrowRight" size={12} />
               </button>

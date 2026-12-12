@@ -7,6 +7,17 @@ import { autoLineup, sortTable } from "../game/core";
 import { FORMATIONS, MENTALITIES, formationById } from "../game/formations";
 import type { TableRow, Tactics } from "../types";
 import { Icon } from "./icons";
+import Shell from "./Shell";
+import Home from "./Home";
+import Squad from "./Squad";
+import TacticsScreen from "./Tactics";
+import Training from "./Training";
+import Morale from "./Morale";
+import Transfers from "./Transfers";
+import Fixtures from "./Fixtures";
+import Club from "./Club";
+import Inbox from "./Inbox";
+import News from "./News";
 
 type Player = { peer: string; manager: string; clubId: string; host?: boolean };
 type WeekResult = { home: string; away: string; hg: number; ag: number };
@@ -77,6 +88,7 @@ function Lobby({ children, onExit }: { children: ReactNode; onExit: () => void }
 
 export default function MultiScreen() {
   const career = useGame((s) => s.career);
+  const screen = useGame((s) => s.screen);
   const exitMultiplayer = useGame((s) => s.exitMultiplayer);
   const setMultiplayer = useGame((s) => s.setMultiplayer);
   const setMpSend = useGame((s) => s.setMpSend);
@@ -445,6 +457,7 @@ export default function MultiScreen() {
       setRows(rowsRef.current);
       setPhase("league");
       setStatus("");
+      useGame.getState().go("home");
     } else if (msg.type === "result") {
       if (roleRef.current !== "host") return;
       const fx = now()?.fixtures.find((f) => f.id === msg.fixtureId);
@@ -497,9 +510,18 @@ export default function MultiScreen() {
     sendToAll({ type: "pick", leagueId: lid });
   };
 
+  /** The multiplayer club is the club the player manages in every screen. */
+  const bindClub = (club: string) => {
+    useGame.getState().updateMpCareer((c) => {
+      c.clubId = club;
+      c.leagueId = c.clubs[club]?.leagueId ?? c.leagueId;
+    });
+  };
+
   const pickHostClub = (club: string) => {
     myClubRef.current = club;
     setMyClub(club);
+    bindClub(club);
     const list = [...playersRef.current.filter((p) => p.peer !== "host"), { peer: "host", manager: career?.manager ?? "Ev sahibi", clubId: club, host: true }];
     setPlayersBoth(list);
     sendToAll({ type: "roster", players: list, leagueId: leagueRef.current });
@@ -508,6 +530,7 @@ export default function MultiScreen() {
   const pickGuestClub = (club: string) => {
     myClubRef.current = club;
     setMyClub(club);
+    bindClub(club);
     connRef.current?.send({ type: "club", clubId: club, manager: career?.manager ?? "Misafir" });
   };
 
@@ -526,6 +549,7 @@ export default function MultiScreen() {
     setStatus("");
     sendToAll({ type: "start", round: 1 });
     broadcastLive();
+    useGame.getState().go("home");
   };
 
   const playMyMatch = () => {
@@ -733,11 +757,11 @@ export default function MultiScreen() {
     );
   }
 
-  // ── league ──
+  // ── league: the full game, with a multiplayer week card on top ──
   if (phase === "league") {
     const isHost = role === "host";
     return (
-      <Lobby onExit={leave}>
+      <Shell>
         <div className="space-y-3">
           <div className="panel p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -748,7 +772,12 @@ export default function MultiScreen() {
                   {myPos > 0 && <span className="ml-2 text-[11px] font-normal text-[#8a8a8a]">{myPos}. sıra · {myRow?.pts ?? 0} puan</span>}
                 </h2>
               </div>
-              <div className="num text-right text-[11px] text-[#a0a0a0]">Hafta {round}/{totalRounds}</div>
+              <div className="flex items-center gap-2 text-right">
+                <span className="num text-[11px] text-[#a0a0a0]">Hafta {round}/{totalRounds}</span>
+                <button className="btn btn-ghost !px-2 !py-1 text-[10.5px]" onClick={leave}>
+                  <Icon name="x" size={10} /> Çık
+                </button>
+              </div>
             </div>
 
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -807,7 +836,7 @@ export default function MultiScreen() {
             </div>
           </div>
 
-          {liveEntries.length > 0 && (
+          {screen === "home" && liveEntries.length > 0 && (
             <div className="panel p-4">
               <div className="flex items-baseline justify-between">
                 <div className="label">Bu hafta · {liveEntries.filter((e) => e.played).length}/{liveEntries.length} oynadı</div>
@@ -843,7 +872,7 @@ export default function MultiScreen() {
             </div>
           )}
 
-          {lastRound > 0 && (
+          {screen === "home" && lastRound > 0 && (
             <div className="panel p-4">
               <div className="label mb-2">Hafta {lastRound} sonuçları</div>
               <div className="grid gap-1 sm:grid-cols-2">
@@ -861,6 +890,7 @@ export default function MultiScreen() {
             </div>
           )}
 
+          {screen === "table" && (
           <div className="panel overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-[11.5px]">
@@ -899,6 +929,21 @@ export default function MultiScreen() {
                 </tbody>
               </table>
             </div>
+          </div>
+          )}
+
+          {/* The rest of the game works as in single player. */}
+          <div className="space-y-3.5">
+            {screen === "home" && <Home />}
+            {screen === "squad" && <Squad />}
+            {screen === "tactics" && <TacticsScreen />}
+            {screen === "training" && <Training />}
+            {screen === "morale" && <Morale />}
+            {screen === "transfers" && <Transfers />}
+            {screen === "fixtures" && <Fixtures />}
+            {screen === "club" && <Club />}
+            {screen === "inbox" && <Inbox />}
+            {screen === "news" && <News />}
           </div>
         </div>
 
@@ -951,7 +996,7 @@ export default function MultiScreen() {
             </div>
           </div>
         )}
-      </Lobby>
+      </Shell>
     );
   }
 
