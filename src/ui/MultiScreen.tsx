@@ -7,12 +7,11 @@ import { sortTable } from "../game/core";
 import type { TableRow } from "../types";
 
 type Msg =
-  | { type: "hostpick"; leagueId: string; clubId: string; manager: string }
+  | { type: "hostleague"; leagueId: string; manager: string }
+  | { type: "hostpick"; clubId: string; manager: string }
   | { type: "guestpick"; clubId: string; manager: string }
-  | { type: "day"; date: string; results: { id: string; hg: number; ag: number }[] }
-  | { type: "hello" }
-  | { type: "half"; side: 0 | 1; outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null }
-  | { type: "match-update"; result: unknown };
+  | { type: "start"; dates: string[] }
+  | { type: "day"; date: string; results: { id: string; hg: number; ag: number }[] };
 
 const emptyRow = (clubId: string): TableRow => ({ clubId, pl: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, form: [] });
 
@@ -37,7 +36,8 @@ export default function MultiScreen() {
   const [joinCode, setJoinCode] = useState("");
   const [status, setStatus] = useState("");
   const [connected, setConnected] = useState(false);
-  const [phase, setPhase] = useState<"lobby" | "pick" | "league">("lobby");
+  const [phase, setPhase] = useState<"lobby" | "leagues" | "pick" | "league">("lobby");
+  const [hostPicked, setHostPicked] = useState(false);
   const [leagueId, setLeagueId] = useState("");
   const [myClub, setMyClub] = useState("");
   const [theirClub, setTheirClub] = useState("");
@@ -48,6 +48,7 @@ export default function MultiScreen() {
   const peerRef = useRef<Peer | null>(null);
   const connRef = useRef<ReturnType<Peer["connect"]> | null>(null);
   const myClubRef = useRef("");
+  const theirClubRef = useRef("");
   const leagueRef = useRef("");
   const roleRef = useRef<"idle" | "host" | "join">("idle");
 
@@ -74,8 +75,8 @@ export default function MultiScreen() {
       conn.on("data", (raw) => handleMsg(raw as Msg));
       conn.on("open", () => {
         setConnected(true);
-        setPhase("pick");
-        setStatus("Bağlandı. Lig ve kulüp seç.");
+        setPhase("leagues");
+        setStatus("Bağlandı. Ortak ligi seç.");
       });
       conn.on("close", () => setStatus("Bağlantı kapandı."));
     });
@@ -94,45 +95,63 @@ export default function MultiScreen() {
       conn.on("data", (raw) => handleMsg(raw as Msg));
       conn.on("open", () => {
         setConnected(true);
-        setStatus("Bağlandı. Ev sahibi lig seçecek.");
+        setStatus("Bağlandı. Ev sahibi ligi seçecek.");
       });
       conn.on("close", () => setStatus("Bağlantı kapandı."));
     });
   };
 
-  const initLeague = (lid: string, hostClub: string, guestClub: string) => {
+  const leagueDates = (lid: string) => {
+    if (!career) return [];
+    const dl = career.fixtures.filter((f) => f.leagueId === lid).map((f) => f.date).sort();
+    return [...new Set(dl)];
+  };
+
+  const initLeague = (lid: string, hostClub: string, guestClub: string, dl: string[]) => {
     if (!career) return;
     const league = career.leagues[lid];
     if (!league) return;
     const r: Record<string, TableRow> = {};
     for (const id of league.clubIds) r[id] = emptyRow(id);
-    const dl = career.fixtures
-      .filter((f) => f.leagueId === lid)
-      .map((f) => f.date)
-      .sort();
-    const uniq = [...new Set(dl)];
     setRows(r);
-    setDates(uniq);
+    setDates(dl);
     setWeekIdx(0);
     setLeagueId(lid);
     leagueRef.current = lid;
-    void hostClub;
-    void guestClub;
+    const host = roleRef.current === "host";
+    setMyClub(host ? hostClub : guestClub);
+    setTheirClub(host ? guestClub : hostClub);
+    myClubRef.current = host ? hostClub : guestClub;
+    theirClubRef.current = host ? guestClub : hostClub;
     setPhase("league");
+    setStatus("");
   };
 
   const handleMsg = (msg: Msg) => {
-    if (msg.type === "hostpick") {
+    if (msg.type === "hostleague") {
       setLeagueId(msg.leagueId);
       leagueRef.current = msg.leagueId;
-      setMyClub(career?.clubId ?? "");
-      setTheirClub(msg.clubId);
       setPhase("pick");
-      setStatus(`Ev sahibi ${career?.leagues[msg.leagueId]?.name ?? ""} liginde ${career?.clubs[msg.clubId]?.name ?? msg.clubId} kulübünü seçti. Sen de farklı bir kulüp seç.`);
+      setHostPicked(false);
+      setStatus(`Ev sahibi ${career?.leagues[msg.leagueId]?.name ?? ""} ligini seçti. Kulüp seçiyor...`);
+    } else if (msg.type === "hostpick") {
+      setTheirClub(msg.clubId);
+      theirClubRef.current = msg.clubId;
+      setHostPicked(true);
+      setPhase("pick");
+      setStatus(
+        `Ev sahibi ${career?.leagues[leagueRef.current]?.name ?? ""} liginde ${career?.clubs[msg.clubId]?.name ?? msg.clubId} kulübünü seçti. Sen de bu ligden başka bir kulüp seç.`,
+      );
     } else if (msg.type === "guestpick") {
       setTheirClub(msg.clubId);
-      initLeague(leagueRef.current, myClubRef.current, msg.clubId);
-      setStatus("Lig başladı.");
+      theirClubRef.current = msg.clubId;
+      const dl = leagueDates(leagueRef.current);
+      initLeague(leagueRef.current, myClubRef.current, msg.clubId, dl);
+      send({ type: "start", dates: dl });
+      setStatus("Lig başladı. Haftayı sen oynatırsın.");
+    } else if (msg.type === "start") {
+      initLeague(leagueRef.current, theirClubRef.current, myClubRef.current, msg.dates);
+      setStatus("Lig başladı. Haftayı ev sahibi oynatır.");
     } else if (msg.type === "day") {
       setRows((prev) => {
         const next = { ...prev };
@@ -150,21 +169,28 @@ export default function MultiScreen() {
     }
   };
 
-  const pickLeague = (lid: string, club: string) => {
+  const pickLeague = (lid: string) => {
     if (!career) return;
     setLeagueId(lid);
     leagueRef.current = lid;
+    setPhase("pick");
+    setHostPicked(false);
+    send({ type: "hostleague", leagueId: lid, manager: career.manager });
+  };
+
+  const pickHostClub = (club: string) => {
+    if (!career) return;
     myClubRef.current = club;
     setMyClub(club);
-    setPhase("pick");
-    send({ type: "hostpick", leagueId: lid, clubId: club, manager: career.manager });
+    send({ type: "hostpick", clubId: club, manager: career.manager });
+    setStatus("Kulüp seçildi. Rakibin kulübünü seçmesini bekle.");
   };
 
   const pickGuestClub = (clubId: string) => {
-    setMyClub(clubId);
     myClubRef.current = clubId;
+    setMyClub(clubId);
     send({ type: "guestpick", clubId, manager: career?.manager ?? "" });
-    initLeague(leagueRef.current, theirClub, clubId);
+    setStatus("Kulüp seçildi. Lig başlıyor...");
   };
 
   const advanceWeek = () => {
@@ -190,15 +216,19 @@ export default function MultiScreen() {
 
   const league = leagueId ? career?.leagues[leagueId] : undefined;
   const table = sortTable(Object.values(rows));
+  const myRow = table.find((r) => r.clubId === myClub);
+  const theirRow = table.find((r) => r.clubId === theirClub);
+  const myPos = myRow ? table.indexOf(myRow) + 1 : 0;
+  const theirPos = theirRow ? table.indexOf(theirRow) + 1 : 0;
 
   // ── lobby ──
   if (phase === "lobby" && role === "idle") {
     return (
       <div className="panel p-5">
         <div className="label">Multiplayer · Lig</div>
-        <h2 className="display mt-1 text-xl font-bold text-white">Arkadaşla ligde yarış</h2>
+        <h2 className="display mt-1 text-xl font-bold text-white">Arkadaşla aynı ligde yarış</h2>
         <p className="mt-2 text-[12px] text-[#a0a0a0]">
-          Aynı ligde iki farklı takımı yönetin. Bir kişi oda kurar, diğeri kodu girer. Haftaları ev sahibi oynatır.
+          İkiniz de aynı ligi seçer ve farklı kulüpleri yönetirsiniz. Bir kişi oda kurar, diğeri kodu girer. Haftaları ev sahibi oynatır.
         </p>
         {!career && <div className="mt-3 text-[12px] text-[#d9603f]">Önce bir kariyer başlat.</div>}
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -210,18 +240,31 @@ export default function MultiScreen() {
     );
   }
 
-  // ── host: pick a club in its own league ──
-  if (role === "host" && phase === "pick" && !leagueId) {
-    const lg = career ? career.leagues[career.leagueId] : undefined;
-    const clubs = lg ? lg.clubIds : [];
+  // ── host: pick the shared league ──
+  if (role === "host" && phase === "leagues" && !leagueId) {
+    const all = career ? Object.values(career.leagues) : [];
+    const countries = [...new Set(all.map((l) => l.country))].sort((a, b) => a.localeCompare(b, "tr"));
     return (
       <div className="panel p-5">
-        <div className="label">Multiplayer · Kulüp seç · {lg?.name ?? ""}</div>
-        <div className="mt-3 grid max-h-[380px] gap-1.5 overflow-y-auto sm:grid-cols-2">
-          {clubs.map((id) => (
-            <button key={id} className="btn justify-start" onClick={() => pickLeague(career!.leagueId, id)}>
-              {career?.clubs[id]?.name ?? id}
-            </button>
+        <div className="label">Multiplayer · Lig seç</div>
+        <h2 className="display mt-1 text-lg font-bold text-white">Hangi ligde yarışacaksınız?</h2>
+        <p className="mt-1 text-[11.5px] text-[#a0a0a0]">Seçtiğin lig ikiniz için ortak lig olur. Sonra farklı kulüpleri seçersiniz.</p>
+        <div className="mt-3 max-h-[400px] space-y-3 overflow-y-auto pr-1">
+          {countries.map((c) => (
+            <div key={c}>
+              <div className="mb-1 text-[9px] uppercase tracking-[0.14em] text-[#7a7a7a]">{c}</div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {all
+                  .filter((l) => l.country === c)
+                  .sort((a, b) => a.tier - b.tier)
+                  .map((l) => (
+                    <button key={l.id} className="btn justify-between" onClick={() => pickLeague(l.id)}>
+                      <span className="truncate">{l.name}</span>
+                      <span className="ml-2 shrink-0 text-[9.5px] text-[#8a8a8a]">{l.clubIds.length} takım</span>
+                    </button>
+                  ))}
+              </div>
+            </div>
           ))}
         </div>
         <div className="mt-3 text-[11px] text-[#a0a0a0]">{status}</div>
@@ -229,19 +272,52 @@ export default function MultiScreen() {
     );
   }
 
-  // ── guest: pick club ──
-  if (role === "join" && phase === "pick" && leagueId) {
-    const lg = career?.leagues[leagueId];
-    const clubs = lg ? lg.clubIds.filter((id) => id !== theirClub) : [];
+  // ── host: pick a club in the shared league ──
+  if (role === "host" && phase === "pick" && leagueId) {
+    const clubs = league ? league.clubIds : [];
     return (
       <div className="panel p-5">
-        <div className="label">Multiplayer · Kulüp seç</div>
-        <p className="mt-2 text-[12px] text-[#a0a0a0]">{status}</p>
+        <div className="label">Multiplayer · Kulüp seç · {league?.name ?? ""}</div>
+        <p className="mt-1 text-[11.5px] text-[#a0a0a0]">
+          {hostPicked ? status : "Bu ligden kendi kulübünü seç. Rakibin başka bir kulüp alacak."}
+        </p>
+        <div className="mt-3 grid max-h-[380px] gap-1.5 overflow-y-auto sm:grid-cols-2">
+          {clubs.map((id) => {
+            const mine = id === myClub;
+            const off = hostPicked && !mine;
+            return (
+              <button
+                key={id}
+                className={`btn justify-start ${mine ? "border-[#7fd98a]/50 text-white" : ""} ${off ? "opacity-40" : ""}`}
+                disabled={hostPicked}
+                onClick={() => pickHostClub(id)}
+              >
+                {career?.clubs[id]?.name ?? id}
+                {mine && <span className="ml-1 text-[9px] text-[#7fd98a]">sen</span>}
+              </button>
+            );
+          })}
+        </div>
+        {hostPicked && <div className="mt-3 text-[11px] text-[#e0c15a]">Rakibin kulüp seçmesini bekliyorsun...</div>}
+      </div>
+    );
+  }
+
+  // ── guest: pick a club in the host's league ──
+  if (role === "join" && phase === "pick" && leagueId) {
+    const clubs = league ? league.clubIds.filter((id) => id !== theirClub) : [];
+    return (
+      <div className="panel p-5">
+        <div className="label">Multiplayer · Kulüp seç · {league?.name ?? ""}</div>
+        <p className="mt-2 text-[12px] text-[#a0a0a0]">{status || "Ev sahibi kulübünü seçecek."}</p>
         <div className="mt-3 grid max-h-[360px] gap-1.5 overflow-y-auto sm:grid-cols-2">
           {clubs.map((id) => (
-            <button key={id} className="btn justify-start" onClick={() => pickGuestClub(id)}>{career?.clubs[id]?.name ?? id}</button>
+            <button key={id} className="btn justify-start" disabled={!hostPicked} onClick={() => pickGuestClub(id)}>
+              {career?.clubs[id]?.name ?? id}
+            </button>
           ))}
         </div>
+        {!hostPicked && <div className="mt-3 text-[11px] text-[#e0c15a]">Ev sahibinin kulübünü seçmesini bekle...</div>}
       </div>
     );
   }
@@ -255,12 +331,21 @@ export default function MultiScreen() {
           <div>
             <div className="label">{league?.name ?? "Lig"} · Multiplayer</div>
             <h2 className="display mt-1 text-lg font-bold text-white">
-              {career?.clubs[myClub]?.name ?? myClub} <span className="text-[#808080]">vs</span> {career?.clubs[theirClub]?.name ?? theirClub}
+              {career?.clubs[myClub]?.name ?? myClub} <span className="text-[#808080]">vs</span>{" "}
+              {career?.clubs[theirClub]?.name ?? theirClub}
             </h2>
           </div>
           <div className="text-right text-[11px] text-[#a0a0a0]">
             Hafta {weekIdx}/{dates.length}
           </div>
+        </div>
+        <div className="mt-2 flex gap-4 text-[11px]">
+          <span className="text-[#7fd98a]">
+            Sen: {myPos || "—"}. sıra · {myRow?.pts ?? 0} puan
+          </span>
+          <span className="text-[#e0c15a]">
+            Rakip: {theirPos || "—"}. sıra · {theirRow?.pts ?? 0} puan
+          </span>
         </div>
         <div className="mt-4 overflow-hidden rounded-[10px] border border-white/10">
           <table className="w-full text-[11.5px]">
@@ -310,6 +395,7 @@ export default function MultiScreen() {
     );
   }
 
+  // ── connecting ──
   return (
     <div className="panel p-5">
       <div className="label">Multiplayer · Lig</div>
