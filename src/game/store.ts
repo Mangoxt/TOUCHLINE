@@ -63,6 +63,8 @@ interface GameState {
   continueGame: () => void;
   playMatch: () => void;
   endMatch: () => void;
+  /** Half-time decisions. The second half is played again with the new plan. */
+  secondHalf: (o: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null }) => void;
   setTactics: (t: Tactics) => void;
   bid: (playerId: string, fee: number, wage: number, years: number) => void;
   acceptCounterOffer: (id: string) => void;
@@ -280,6 +282,43 @@ const createGameStore = () =>
       console.error("endMatch failed", err);
       set({ toast: "Could not finish the match: " + String(err) });
     }
+  },
+
+  secondHalf: ({ outId, inId, shout }) => {
+    const { career, live, liveFixture } = get();
+    if (!career || !live || !liveFixture) return;
+    const next = structuredClone(career);
+    const t = next.tactics[next.clubId];
+    if (t && outId && inId) {
+      const at = t.lineup.indexOf(outId);
+      const benchAt = t.bench.indexOf(inId);
+      if (at >= 0 && benchAt >= 0) {
+        t.lineup[at] = inId;
+        t.bench[benchAt] = outId;
+      }
+    }
+    if (t && shout === "push") t.mentality = Math.min(4, t.mentality + 1);
+    if (t && shout === "hold") t.mentality = Math.max(0, t.mentality - 1);
+
+    const rest = simulateMatch(next, liveFixture, {
+      detailed: true,
+      from: 46,
+      startScore: [live.hg, live.ag],
+      startStats: live.stats,
+      shout: shout ?? null,
+      seed: (live.events.length * 7919 + 13) % 100000,
+    });
+
+    const before = live.events.filter((e) => e.min <= 45 && e.type !== "full");
+    const after = rest.events.filter((e) => e.min > 45 && e.type !== "full" && e.type !== "half");
+    const full = rest.events.find((e) => e.type === "full");
+    const merged = {
+      ...rest,
+      events: [...before, ...after, ...(full ? [full] : [])],
+      scorers: [...live.scorers, ...rest.scorers],
+    };
+    set({ career: next, live: merged });
+    persist(next);
   },
 
   setTactics: (t) => {

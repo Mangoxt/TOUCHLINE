@@ -48,6 +48,10 @@ export default function MatchScreen() {
   const career = useGame((s) => s.career)!;
   const live = useGame((s) => s.live);
   const endMatch = useGame((s) => s.endMatch);
+  const secondHalf = useGame((s) => s.secondHalf);
+  const [halfPlan, setHalfPlan] = useState<{ outId?: string; inId?: string; shout: "push" | "calm" | "hold" }>({
+    shout: "push",
+  });
   const [minute, setMinute] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(2);
@@ -124,11 +128,13 @@ export default function MatchScreen() {
     }
   }, [minute, started, live, mute]);
 
+  // Half time waits for the manager: the second half starts from the panel.
   useEffect(() => {
     if (minute !== 45 || !started) return;
-    const id = setTimeout(() => setPlaying(true), 2200);
+    const id = setTimeout(() => setFlash(null), 2400);
     return () => clearTimeout(id);
   }, [minute, started]);
+
 
   useEffect(() => {
     if (minute < 90) {
@@ -173,7 +179,8 @@ export default function MatchScreen() {
     return () => {
       if (flashTimer.current) clearTimeout(flashTimer.current);
     };
-  }, [lastGoal]);
+    // Depend on the text, not the object: the memo makes a new object each render.
+  }, [lastGoal?.text]);
 
   const seedNum = useMemo(() => {
     if (!live) return 0;
@@ -428,13 +435,89 @@ export default function MatchScreen() {
           )}
 
           {minute === 45 && started && !flash && (
-            <div className="pointer-events-none absolute inset-x-2 top-2 grid place-items-center sm:inset-x-3 sm:top-3">
-              <div className="pop-in flex items-center gap-3 rounded-full border border-white/10 bg-[#0d0d0d]/92 px-5 py-2 shadow-2xl backdrop-blur">
-                <span className="label">İlk yarı</span>
-                <span className="display num text-lg font-bold text-white">
-                  {score[0]} - {score[1]}
-                </span>
-                <span className="text-[10.5px] text-[#a0a0a0]">İkinci yarı birazdan</span>
+            <div className="absolute inset-0 z-20 grid place-items-center bg-black/70 p-3 backdrop-blur-[3px]">
+              <div className="pop-in w-full max-w-[520px] rounded-[18px] border border-white/15 bg-[#0a0d0b]/95 p-4 shadow-[0_40px_90px_-40px_rgba(0,0,0,1)]">
+                <div className="flex items-baseline justify-between">
+                  <div>
+                    <div className="label">İlk yarı</div>
+                    <div className="display num text-2xl font-bold text-white">
+                      {score[0]} - {score[1]}
+                    </div>
+                  </div>
+                                    <div className="text-right text-[10px] uppercase tracking-[0.14em] text-[#8a8a8a]">
+                    Devre arası
+                  </div>
+                </div>
+
+                <div className="mt-3">
+                  <div className="label mb-1">Takıma ne söyleyeceksin?</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        ["push", "Yüklenin", "Daha çok hücum"],
+                        ["calm", "Sakin kalın", "Dengeli"],
+                        ["hold", "Skoru koruyun", "Daha defansif"],
+                      ] as ["push" | "calm" | "hold", string, string][]
+                    ).map(([k, title, sub]) => (
+                      <button
+                        key={k}
+                        onClick={() => setHalfPlan((p) => ({ ...p, shout: k }))}
+                        className={`rounded-[10px] border px-2 py-2 text-left transition ${
+                          halfPlan.shout === k
+                            ? "border-white/70 bg-white/[0.1] text-white"
+                            : "border-white/10 text-[#b4b4b4] hover:bg-white/[0.05]"
+                        }`}
+                      >
+                        <div className="text-[11px] font-semibold">{title}</div>
+                        <div className="text-[9px] text-[#8a8a8a]">{sub}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+                  <label className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                    Çıkan oyuncu
+                    <select
+                      className="mt-1 w-full"
+                      value={halfPlan.outId ?? ""}
+                      onChange={(e) => setHalfPlan((p) => ({ ...p, outId: e.target.value || undefined }))}
+                    >
+                      <option value="">Değişiklik yok</option>
+                      {(userHome ? homeT : awayT).lineup.map((id) => (
+                        <option key={id} value={id}>
+                          {career.players[id]?.name ?? id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                    Giren oyuncu
+                    <select
+                      className="mt-1 w-full"
+                      value={halfPlan.inId ?? ""}
+                      onChange={(e) => setHalfPlan((p) => ({ ...p, inId: e.target.value || undefined }))}
+                    >
+                      <option value="">—</option>
+                      {(userHome ? homeT : awayT).bench.map((id) => (
+                        <option key={id} value={id}>
+                          {career.players[id]?.name ?? id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <button
+                  className="btn btn-primary mt-3 w-full"
+                  onClick={() => {
+                    secondHalf({ ...halfPlan });
+                    setHalfPlan({ shout: "push" });
+                    setPlaying(true);
+                  }}
+                >
+                  İkinci yarıyı başlat <Icon name="arrowRight" size={12} />
+                </button>
               </div>
             </div>
           )}

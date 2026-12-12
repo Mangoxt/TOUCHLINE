@@ -139,6 +139,13 @@ const PENALTY_MISS_PHRASES = [
 export interface SimOptions {
   detailed?: boolean;
   seed?: number;
+  /** First minute to play. 46 resumes after half time. */
+  from?: number;
+  /** Score and stats carried over from the first half. */
+  startScore?: [number, number];
+  startStats?: [TeamMatchStats, TeamMatchStats];
+  /** A touchline instruction for the user's club. */
+  shout?: "push" | "calm" | "hold" | null;
 }
 
 /** Simulate one fixture. Returns the result; the caller decides when to commit it. */
@@ -163,14 +170,17 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
   const defH = compress(sH.def, 40) * homeBoost * edge(fx.home);
   const defA = compress(sA.def, 40) * edge(fx.away);
 
+  const from = Math.max(1, Math.min(90, opts.from ?? 1));
   const events: MatchEvent[] = [];
-  const stats: [TeamMatchStats, TeamMatchStats] = [
-    { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0, offsides: 0 },
-    { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0, offsides: 0 },
-  ];
+  const stats: [TeamMatchStats, TeamMatchStats] = opts.startStats
+    ? structuredClone(opts.startStats)
+    : [
+        { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0, offsides: 0 },
+        { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0, offsides: 0 },
+      ];
   const scorers: MatchResult["scorers"] = [];
-  let hg = 0;
-  let ag = 0;
+  let hg = opts.startScore?.[0] ?? 0;
+  let ag = opts.startScore?.[1] ?? 0;
   let posHome = 0;
   let posAway = 0;
 
@@ -192,7 +202,12 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
 
   const teamName = (side: 0 | 1) => career.clubs[side === 0 ? fx.home : fx.away].name;
 
-  push({ min: 0, type: "kickoff", side: 0, text: `${career.clubs[fx.home].name} maçı başlattı.` });
+  if (from <= 1) push({ min: 0, type: "kickoff", side: 0, text: `${career.clubs[fx.home].name} maçı başlattı.` });
+
+  // A touchline shout lifts or settles the team for the rest of the match.
+  const shoutSide = fx.home === career.clubId ? 0 : fx.away === career.clubId ? 1 : -1;
+  const shoutBoost =
+    opts.shout === "push" ? 1.14 : opts.shout === "hold" ? 0.86 : opts.shout === "calm" ? 1.05 : 1;
 
   const possessionProb = clamp(0.5 + (sH.mid - sA.mid) * 0.012, 0.32, 0.68);
 
@@ -224,7 +239,7 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     }
   };
 
-  for (let min = 1; min <= 90; min++) {
+  for (let min = from; min <= 90; min++) {
     const homeHasBall = rng() < possessionProb;
     if (homeHasBall) posHome++;
     else posAway++;
@@ -232,12 +247,14 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     // Slight fatigue: strength falls after 60 minutes.
     const fatigue = min > 60 ? 1 - (min - 60) * 0.0018 : 1;
 
-    if (rng() < 0.19 * clamp((attH / (attH + defA)) * 2, 0.7, 1.42) * fatigue) {
-      attack(0, attH, defA, min);
+    const userShout = (side: 0 | 1) => (shoutSide === side ? shoutBoost : 1);
+
+    if (rng() < 0.19 * clamp((attH / (attH + defA)) * 2, 0.7, 1.42) * fatigue * userShout(0)) {
+      attack(0, attH * userShout(0), defA, min);
     }
 
-    if (rng() < 0.172 * clamp((attA / (attA + defH)) * 2, 0.7, 1.42) * fatigue) {
-      attack(1, attA, defH, min);
+    if (rng() < 0.172 * clamp((attA / (attA + defH)) * 2, 0.7, 1.42) * fatigue * userShout(1)) {
+      attack(1, attA * userShout(1), defH, min);
     }
 
     // Corners keep the pressure alive.
@@ -322,6 +339,7 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     if (min === 45) push({ min, type: "half", side: 0, text: `İlk yarı: ${hg}-${ag}.` });
   }
 
+
   const addedTime = 2 + Math.floor(rng() * 4);
   push({
     min: 90,
@@ -331,7 +349,9 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
   });
 
   const total = Math.max(1, posHome + posAway);
-  stats[0].possession = Math.round((posHome / total) * 100);
+  // A resumed half mixes its own possession with the stored first-half split.
+  const own = Math.round((posHome / total) * 100);
+  stats[0].possession = from > 1 ? Math.round((stats[0].possession + own) / 2) : own;
   stats[1].possession = 100 - stats[0].possession;
   stats[0].xg = Math.round(stats[0].xg * 10) / 10;
   stats[1].xg = Math.round(stats[1].xg * 10) / 10;
