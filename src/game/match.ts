@@ -224,7 +224,7 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     if (list.length === 0) return;
     const shooter = weighted(rng, list, list.map(attWeight));
     const team = teamName(side);
-    const xg = clamp(0.118 + (att - def) * 0.0032 + (rng() - 0.5) * 0.085, 0.03, 0.55);
+    const xg = clamp(0.095 + (att - def) * 0.0026 + (rng() - 0.5) * 0.07, 0.02, 0.5);
     stats[side].shots++;
     stats[side].xg += xg;
     stats[side].chances++;
@@ -256,11 +256,11 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
 
     const shoutBoost = (side: 0 | 1) => (side === 0 ? shoutBoostHome : shoutBoostAway);
 
-    if (rng() < 0.19 * clamp((attH / (attH + defA)) * 2, 0.7, 1.42) * fatigue * shoutBoost(0)) {
+    if (rng() < 0.165 * clamp((attH / (attH + defA)) * 2, 0.7, 1.42) * fatigue * shoutBoost(0)) {
       attack(0, attH * shoutBoost(0), defA, min);
     }
 
-    if (rng() < 0.172 * clamp((attA / (attA + defH)) * 2, 0.7, 1.42) * fatigue * shoutBoost(1)) {
+    if (rng() < 0.15 * clamp((attA / (attA + defH)) * 2, 0.7, 1.42) * fatigue * shoutBoost(1)) {
       attack(1, attA * shoutBoost(1), defH, min);
     }
 

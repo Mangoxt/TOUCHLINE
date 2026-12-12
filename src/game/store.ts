@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Career, Fixture, MatchResult, Tactics, World } from "../types";
+import type { Career, Fixture, MatchResult, Tactics, TeamMatchStats, World } from "../types";
 import { newCareer, padSquads } from "./newCareer";
 import {
   advanceToNextMatch,
@@ -16,6 +16,7 @@ import { answerPress, talkToPlayer, type TalkKind, type TalkResult } from "./mor
 import { simulateMatch } from "./match";
 import { clearCareer, loadCareer, saveCareer } from "./storage";
 import { autoLineup } from "./core";
+import { hashSeed } from "./rng";
 import { ensureSpecialPlayer } from "./specialPlayers";
 
 export type Screen =
@@ -316,13 +317,31 @@ const createGameStore = () =>
     if (t && shout === "push") t.mentality = Math.min(4, t.mentality + 1);
     if (t && shout === "hold") t.mentality = Math.max(0, t.mentality - 1);
 
+    // The break score comes from the first-half events, not from live.hg: that
+    // one is the full-time score, so the second half started from the finished
+    // result and added its goals a second time.
+    let halfScore: [number, number] = [0, 0];
+    for (const e of live.events) if (e.min <= 45) halfScore = [e.score[0], e.score[1]];
+    const firstHalfShare = 45 / 90;
+    const carry = (s: TeamMatchStats): TeamMatchStats => ({
+      possession: s.possession,
+      shots: Math.round(s.shots * firstHalfShare),
+      onTarget: Math.round(s.onTarget * firstHalfShare),
+      chances: Math.round(s.chances * firstHalfShare),
+      xg: Math.round(s.xg * firstHalfShare * 10) / 10,
+      corners: Math.round(s.corners * firstHalfShare),
+      fouls: Math.round(s.fouls * firstHalfShare),
+      cards: Math.round(s.cards * firstHalfShare),
+      offsides: Math.round((s.offsides ?? 0) * firstHalfShare),
+    });
+
     const rest = simulateMatch(next, liveFixture, {
       detailed: true,
       from: 46,
-      startScore: [live.hg, live.ag],
-      startStats: live.stats,
+      startScore: halfScore,
+      startStats: [carry(live.stats[0]), carry(live.stats[1])],
       shout: shout ?? null,
-      seed: (live.events.length * 7919 + 13) % 100000,
+      seed: hashSeed(`${liveFixture.id}:${career.season}:ikinci-yari:${shout ?? "yok"}`),
     });
 
     const before = live.events.filter((e) => e.min <= 45 && e.type !== "full");
@@ -331,7 +350,7 @@ const createGameStore = () =>
     const merged = {
       ...rest,
       events: [...before, ...after, ...(full ? [full] : [])],
-      scorers: [...live.scorers, ...rest.scorers],
+      scorers: [...live.scorers.filter((s) => s.min <= 45), ...rest.scorers],
     };
     set({ career: next, live: merged });
     persist(next);
