@@ -13,6 +13,17 @@ type WeekResult = { home: string; away: string; hg: number; ag: number };
 type GoalNote = { min: number; side: 0 | 1; text: string };
 type MatchNote = { fixtureId: string; hg: number; ag: number; goals: GoalNote[] };
 
+type LiveEntry = {
+  clubId: string;
+  manager: string;
+  fixtureId: string | null;
+  opponent: string;
+  home: boolean;
+  hg: number | null;
+  ag: number | null;
+  played: boolean;
+};
+
 type Msg =
   | { type: "pick"; leagueId: string }
   | { type: "club"; clubId: string; manager: string }
@@ -22,6 +33,7 @@ type Msg =
   | { type: "week"; round: number; results: WeekResult[]; table: Record<string, TableRow> }
   | { type: "ready"; fixtureId: string; clubId: string; tactics: { formation: string; mentality: number } | null }
   | { type: "match"; fixtureId: string; hg: number; ag: number; goals: GoalNote[] }
+  | { type: "live"; round: number; entries: LiveEntry[] }
   | { type: "final" }
   | { type: "info"; text: string };
 
@@ -85,6 +97,7 @@ export default function MultiScreen() {
   const [lastRound, setLastRound] = useState(0);
   const [tacticsOpen, setTacticsOpen] = useState(false);
   const [waitingHost, setWaitingHost] = useState(false);
+  const [liveEntries, setLiveEntries] = useState<LiveEntry[]>([]);
 
   const peerRef = useRef<Peer | null>(null);
   const connRef = useRef<ReturnType<Peer["connect"]> | null>(null);
@@ -302,6 +315,8 @@ export default function MultiScreen() {
     if (fixtures.length === 0 || upcoming > roundsOf(lid)) {
       setPhase("final");
       send({ type: "final" });
+    } else {
+      broadcastLive();
     }
   };
 
@@ -314,6 +329,29 @@ export default function MultiScreen() {
       .filter((e) => e.type === "goal" || e.type === "penalty")
       .filter((e) => !/kaçtı|kurtardı|auta|direğe/.test(e.text))
       .map((e) => ({ min: e.min, side: e.side, text: e.text }));
+
+  /** Host: build the week board (who played, who waits) and send it to everyone. */
+  const broadcastLive = () => {
+    if (roleRef.current !== "host") return;
+    const lid = leagueRef.current;
+    const r = roundRef.current;
+    const entries: LiveEntry[] = playersRef.current.map((p) => {
+      const fx = fixtureFor(lid, r, p.clubId);
+      const res = fx ? resultsRef.current.get(fx.id) : undefined;
+      return {
+        clubId: p.clubId,
+        manager: p.manager,
+        fixtureId: fx?.id ?? null,
+        opponent: fx ? (fx.home === p.clubId ? fx.away : fx.home) : "",
+        home: fx ? fx.home === p.clubId : false,
+        hg: res ? res.hg : null,
+        ag: res ? res.ag : null,
+        played: !!res,
+      };
+    });
+    setLiveEntries(entries);
+    sendToAll({ type: "live", round: r, entries });
+  };
 
   /** Host only: play a player-vs-player fixture and send the same score to everyone. */
   const resolvePvp = (fixtureId: string) => {
@@ -344,6 +382,7 @@ export default function MultiScreen() {
     resultsRef.current.set(fixtureId, note);
     sendToAll({ type: "match", ...note });
     if (myClubRef.current === fx.home || myClubRef.current === fx.away) setMyResult(note);
+    broadcastLive();
     maybeFinalize();
   };
 
@@ -414,12 +453,14 @@ export default function MultiScreen() {
       if (!resultsRef.current.has(msg.fixtureId)) {
         resultsRef.current.set(msg.fixtureId, { fixtureId: msg.fixtureId, hg: msg.hg, ag: msg.ag, goals: msg.goals });
       }
+      broadcastLive();
       maybeFinalize();
     } else if (msg.type === "ready") {
       if (roleRef.current !== "host") return;
       if (msg.tactics) guestTacticsRef.current.set(msg.clubId, msg.tactics);
       readyRef.current.add(msg.clubId);
       resolvePvp(msg.fixtureId);
+      broadcastLive();
     } else if (msg.type === "match") {
       const fx = now()?.fixtures.find((f) => f.id === msg.fixtureId);
       if (fx && (fx.home === myClubRef.current || fx.away === myClubRef.current)) {
@@ -427,6 +468,8 @@ export default function MultiScreen() {
         setStatus("");
       }
       setWaitingHost(false);
+    } else if (msg.type === "live") {
+      setLiveEntries(msg.entries);
     } else if (msg.type === "week") {
       rowsRef.current = msg.table;
       setRows(msg.table);
@@ -482,6 +525,7 @@ export default function MultiScreen() {
     setPhase("league");
     setStatus("");
     sendToAll({ type: "start", round: 1 });
+    broadcastLive();
   };
 
   const playMyMatch = () => {
@@ -516,6 +560,7 @@ export default function MultiScreen() {
     setMyResult(note);
     if (roleRef.current === "join") send({ type: "result", ...note });
     if (roleRef.current === "host") {
+      broadcastLive();
       maybeFinalize();
     } else {
       setStatus("Sonucun gönderildi. Diğer oyuncular bekleniyor…");
@@ -761,6 +806,42 @@ export default function MultiScreen() {
               {!myResult && status && <div className="mt-2 text-[10.5px] text-[#8a8a8a]">{status}</div>}
             </div>
           </div>
+
+          {liveEntries.length > 0 && (
+            <div className="panel p-4">
+              <div className="flex items-baseline justify-between">
+                <div className="label">Bu hafta · {liveEntries.filter((e) => e.played).length}/{liveEntries.length} oynadı</div>
+                <span className="num text-[10px] text-[#7e7e7e]">Hafta {round}</span>
+              </div>
+              <div className="mt-2 space-y-1">
+                {liveEntries.map((e) => (
+                  <div
+                    key={e.clubId}
+                    className={`flex items-center gap-2 rounded px-2 py-1.5 text-[11px] ${e.clubId === myClub ? "bg-white/[0.05]" : ""}`}
+                  >
+                    <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full ${e.played ? "bg-[#1d2a22] text-[#8fd6a2]" : "bg-white/[0.06] text-[#7e7e7e]"}`}>
+                      {e.played ? <Icon name="check" size={9} /> : <span className="h-1 w-1 rounded-full bg-current" />}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[#e6e6e6]">
+                      {e.manager} <span className="text-[#7e7e7e]">·</span> {clubName(e.clubId)}
+                    </span>
+                    {!e.fixtureId ? (
+                      <span className="shrink-0 text-[10px] text-[#7e7e7e]">maçı yok</span>
+                    ) : e.played ? (
+                      <span className="num shrink-0 font-bold text-white">
+                        {e.home ? `${e.hg}-${e.ag}` : `${e.ag}-${e.hg}`}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-[10px] text-[#e0c15a]">bekliyor</span>
+                    )}
+                    <span className="w-[120px] shrink-0 truncate text-right text-[10px] text-[#8a8a8a]">
+                      {e.opponent ? `vs ${clubName(e.opponent)}` : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {lastRound > 0 && (
             <div className="panel p-4">
