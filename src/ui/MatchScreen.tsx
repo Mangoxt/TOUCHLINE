@@ -56,6 +56,7 @@ export default function MatchScreen() {
   const [settled, setSettled] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [flashScore, setFlashScore] = useState<[number, number]>([0, 0]);
+  const [flashSide, setFlashSide] = useState<0 | 1>(0);
   const [popKey, setPopKey] = useState(0);
   const [mute, setMute] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -155,6 +156,7 @@ export default function MatchScreen() {
     if (!lastGoal) return;
     setFlash(lastGoal.text);
     setFlashScore([lastGoal.score[0], lastGoal.score[1]]);
+    setFlashSide(lastGoal.side);
     setPopKey((k) => k + 1);
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash(null), 2200);
@@ -178,9 +180,11 @@ export default function MatchScreen() {
   const away = career.clubs[live.away];
   const visible = live.events.filter((e) => e.min <= minute);
   const userHome = live.home === career.clubId;
-  // Monochrome theme: both sides use white and grey, never club colours.
-  const homeColor = "#ededed";
-  const awayColor = "#9a9a9a";
+  // Real club colours, lifted a little so a dark kit still reads on grass.
+  const homeColor = readable(home.colors?.[0] ?? "#2f6fed");
+  const awayColor = readable(away.colors?.[0] ?? "#d62828");
+  const homeColor2 = readable(home.colors?.[1] ?? homeColor);
+  const awayColor2 = readable(away.colors?.[1] ?? awayColor);
   const homeT = career.tactics[live.home];
   const awayT = career.tactics[live.away];
 
@@ -214,11 +218,15 @@ export default function MatchScreen() {
 
   return (
     <div className="space-y-3.5">
-      <div className="panel relative overflow-hidden !rounded-[24px]">
+            <div className="panel relative overflow-hidden !rounded-[24px]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-[3px]">
+          <div className="flex-1" style={{ background: `linear-gradient(90deg, ${homeColor}, ${withAlpha(homeColor, 0)})` }} />
+          <div className="flex-1" style={{ background: `linear-gradient(90deg, ${withAlpha(awayColor, 0)}, ${awayColor})` }} />
+        </div>
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-44"
           style={{
-            background: `radial-gradient(820px 210px at 50% -60px, rgba(255,255,255,0.07), transparent 70%)`,
+            background: `radial-gradient(820px 210px at 20% -60px, ${withAlpha(homeColor, 0.22)}, transparent 70%), radial-gradient(820px 210px at 80% -60px, ${withAlpha(awayColor, 0.22)}, transparent 70%)`,
           }}
         />
 
@@ -231,7 +239,7 @@ export default function MatchScreen() {
               </div>
             </div>
             <div className="relative shrink-0">
-              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: "rgba(255,255,255,0.12)" }} />
+              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: withAlpha(homeColor, 0.4) }} />
               <Crest club={home} size={52} />
             </div>
           </div>
@@ -239,7 +247,7 @@ export default function MatchScreen() {
           <div className="shrink-0 text-center">
             <div key={popKey} className="score-pop display num flex items-baseline justify-center gap-2 text-[38px] font-extrabold leading-none text-white sm:text-[44px]">
               <span>{score[0]}</span>
-              <span className="text-[20px] font-medium text-[#39424c]">:</span>
+              <span className="text-[20px] font-medium text-[#4a4a4a]">:</span>
               <span>{score[1]}</span>
             </div>
             <div className="num mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-black/35 px-3 py-1 text-[10.5px] font-semibold text-[#d0d0d0]">
@@ -256,7 +264,7 @@ export default function MatchScreen() {
 
           <div className="flex flex-1 items-center gap-3">
             <div className="relative shrink-0">
-              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: "rgba(255,255,255,0.10)" }} />
+              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: withAlpha(awayColor, 0.4) }} />
               <Crest club={away} size={52} />
             </div>
             <div className="min-w-0">
@@ -274,8 +282,8 @@ export default function MatchScreen() {
               className="h-full rounded-full transition-[width] duration-700"
               style={{
                 width: `${momentum}%`,
-                background: "linear-gradient(90deg, #c4c4c4, #ededed)",
-                boxShadow: "0 0 12px rgba(255,255,255,0.35)",
+                background: `linear-gradient(90deg, ${withAlpha(homeColor, 0.75)}, ${homeColor})`,
+                boxShadow: `0 0 12px ${withAlpha(homeColor, 0.45)}`,
               }}
             />
           </div>
@@ -285,15 +293,18 @@ export default function MatchScreen() {
           </div>
         </div>
 
-        <div className="relative flex justify-center border-t border-white/[0.06] bg-[#070707] p-2 sm:p-3" style={{ height: "min(64vh, 600px)" }}>
-          <div className="h-full max-w-full overflow-hidden rounded-[18px] ring-1 ring-white/[0.05]" style={{ aspectRatio: "105 / 68" }}>
+        <div
+          className="relative flex justify-center border-t border-white/[0.06] p-2 sm:p-3"
+          style={{ height: "min(64vh, 600px)", background: "radial-gradient(120% 100% at 50% 0%, #0d1712, #04070600)" }}
+        >
+          <div className="h-full max-w-full overflow-hidden rounded-[18px] ring-1 ring-black/50" style={{ aspectRatio: "105 / 68" }}>
             <Pitch2D
               homeSlots={formationById(homeT.formation).slots}
               awaySlots={formationById(awayT.formation).slots}
               homeColor={homeColor}
               awayColor={awayColor}
-              homeAccent="#ffffff"
-              awayAccent="#cfcfcf"
+              homeAccent={homeColor2}
+              awayAccent={awayColor2}
               action={action}
               minute={minute}
               speed={speed}
@@ -337,20 +348,38 @@ export default function MatchScreen() {
 
           {flash && started && (
             <div className="pointer-events-none absolute inset-2 grid place-items-center overflow-hidden rounded-[18px] sm:inset-3">
-              <div className="goal-flash absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(60,60,60,0.42),rgba(10,10,10,0.12))]" />
-              <div className="goal-flash relative px-6 text-center">
-                <div className="goal-word display text-[46px] font-extrabold tracking-tight text-[#f5f5f5] drop-shadow-[0_0_46px_rgba(255,255,255,0.6)] sm:text-[58px]">
-                  GOL!
+              <div className="goal-flash absolute inset-0 bg-black/55" />
+              <div className="goal-flash relative px-4 text-center">
+                <div
+                  className="mx-auto max-w-[520px] rounded-[22px] border px-8 py-5 backdrop-blur-[3px]"
+                  style={{
+                    borderColor: withAlpha(flashSide === 0 ? homeColor : awayColor, 0.8),
+                    background: `linear-gradient(180deg, ${withAlpha(
+                      flashSide === 0 ? homeColor : awayColor,
+                      0.35,
+                    )}, rgba(4,6,5,0.9))`,
+                    boxShadow: `0 0 60px ${withAlpha(flashSide === 0 ? homeColor : awayColor, 0.45)}`,
+                  }}
+                >
+                  <div className="text-[9px] font-semibold uppercase tracking-[0.3em] text-white/75">
+                    {flashSide === 0 ? home.name : away.name} attı
+                  </div>
+                  <div
+                    className="display mt-1 text-[56px] font-extrabold leading-none tracking-tight text-white sm:text-[70px]"
+                    style={{ textShadow: "0 3px 20px rgba(0,0,0,0.9)" }}
+                  >
+                    GOL!
+                  </div>
+                  <div className="goal-score display num mt-1 text-[24px] font-bold tracking-tight text-white sm:text-[28px]">
+                    {flashScore[0]} <span className="text-white/45">–</span> {flashScore[1]}
+                  </div>
+                  <div className="mx-auto mt-1.5 max-w-[400px] text-[12px] leading-5 text-white/90">{flash}</div>
                 </div>
-                <div className="goal-score display num mt-0.5 text-[22px] font-bold tracking-tight text-white sm:text-[26px]">
-                  {flashScore[0]} <span className="text-[#5e5e5e]">–</span> {flashScore[1]}
-                </div>
-                <div className="mx-auto mt-2 max-w-[420px] text-[12.5px] leading-5 text-white/90">{flash}</div>
               </div>
             </div>
           )}
 
-          {minute === 45 && started && (
+          {minute === 45 && started && !flash && (
             <div className="pointer-events-none absolute inset-x-2 top-2 grid place-items-center sm:inset-x-3 sm:top-3">
               <div className="pop-in flex items-center gap-3 rounded-full border border-white/10 bg-[#0d0d0d]/92 px-5 py-2 shadow-2xl backdrop-blur">
                 <span className="label">İlk yarı</span>
@@ -471,7 +500,7 @@ export default function MatchScreen() {
               ))}
             </div>
             <span className="ml-auto flex items-center gap-1.5 text-[10px] text-[#8a8a8a]">
-              <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#e8e8e8]" />
+              <span className="live-dot inline-block h-1.5 w-1.5 rounded-full" style={{ background: homeColor }} />
               CANLI
             </span>
           </div>
@@ -491,7 +520,7 @@ export default function MatchScreen() {
                   }`}
                 >
                   <span className="num w-7 shrink-0 pt-[1px] text-right text-[10.5px] text-[#7e7e7e]">{e.min}'</span>
-                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: e.side === 0 ? "#ededed" : "#9a9a9a" }} />
+                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: e.side === 0 ? homeColor : awayColor }} />
                   <span className={`${eventTextClass(e)}`}>{e.text}</span>
                 </div>
               ))}
@@ -518,7 +547,7 @@ export default function MatchScreen() {
                     <span className="num w-9 text-right text-[11.5px] font-semibold text-[#f4f4f4]">{a}</span>
                     <div className="flex flex-1 items-center gap-1.5">
                       <div className="flex flex-1 justify-end">
-                        <div className="h-[6px] rounded-full transition-[width] duration-500" style={{ background: "#ededed", width: `${(Number(na) / total) * 100}%` }} />
+                        <div className="h-[6px] rounded-full transition-[width] duration-500" style={{ background: homeColor, width: `${(Number(na) / total) * 100}%` }} />
                       </div>
                       <div className="flex flex-1">
                         <div className="h-[6px] rounded-full transition-[width] duration-500" style={{ background: awayColor, width: `${(Number(nb) / total) * 100}%` }} />
@@ -577,7 +606,7 @@ export default function MatchScreen() {
                 .map((e, i) => (
                   <div key={`k-${e.min}-${i}`} className="flex items-start gap-2.5 border-b border-white/[0.04] px-1 py-2">
                     <span className="num mt-0.5 w-8 shrink-0 text-right text-[10.5px] text-[#7e7e7e]">{e.min}'</span>
-                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${e.type === "card" ? "bg-[#d6d6d6]" : ""}`} style={e.type === "card" ? undefined : { background: e.side === 0 ? "#ededed" : "#9a9a9a" }} />
+                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${e.type === "card" ? "bg-[#e8e8e8]" : ""}`} style={e.type === "card" ? undefined : { background: e.side === 0 ? homeColor : awayColor }} />
                     <span className={`text-[11.5px] leading-5 ${eventTextClass(e)}`}>{e.text}</span>
                   </div>
                 ))}
@@ -640,7 +669,7 @@ export default function MatchScreen() {
                 </span>
               </div>
               <div className="flex h-[6px] w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <div className="h-full bg-gradient-to-r from-[#c4c4c4] to-[#ededed]" style={{ width: `${live.stats[0].possession}%` }} />
+                <div className="h-full" style={{ width: `${live.stats[0].possession}%`, background: homeColor }} />
                 <div className="h-full" style={{ width: `${live.stats[1].possession}%`, background: awayColor }} />
               </div>
             </div>
@@ -661,6 +690,27 @@ function RatingChip({ value }: { value: number }) {
       {value.toFixed(1)}
     </span>
   );
+}
+
+/** Lift very dark club colours so they stay visible on a dark screen. */
+function readable(hex: string) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (l >= 0.3) return hex;
+  const lift = (c: number) => Math.round(c + (255 - c) * (0.3 - l) * 1.9);
+  return `#${[lift(r), lift(g), lift(b)].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function withAlpha(hex: string, alpha: number) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
 function Info2({ label, value }: { label: string; value: string }) {
