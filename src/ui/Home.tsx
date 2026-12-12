@@ -9,6 +9,7 @@ export default function Home() {
   const career = useGame((s) => s.career)!;
   const go = useGame((s) => s.go);
   const talk = useGame((s) => s.talk);
+  const multiplayer = useGame((s) => s.multiplayer);
   const viewPlayer = useGame((s) => s.viewPlayer);
   const [talking, setTalking] = useState(false);
 
@@ -120,12 +121,18 @@ export default function Home() {
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2">
-                  <button
-                    className={`btn btn-primary ${daysAway === 0 ? "cta-pulse" : ""}`}
-                    onClick={() => setTalking(true)}
-                  >
-                    <Icon name="play" size={11} /> {daysAway === 0 ? "Maça çık" : "Maça git"}
-                  </button>
+                  {multiplayer ? (
+                    <span className="rounded border border-[#e0c15a]/40 px-2.5 py-1 text-[10.5px] text-[#e0c15a]">
+                      Maçı hafta kartından oyna
+                    </span>
+                  ) : (
+                    <button
+                      className={`btn btn-primary ${daysAway === 0 ? "cta-pulse" : ""}`}
+                      onClick={() => setTalking(true)}
+                    >
+                      <Icon name="play" size={11} /> {daysAway === 0 ? "Maça çık" : "Maça git"}
+                    </button>
+                  )}
                   <button className="btn btn-ghost" onClick={() => go("tactics")}>
                     <Icon name="tactics" size={12} /> Taktik
                   </button>
@@ -140,9 +147,15 @@ export default function Home() {
             ) : (
               <div className="mt-6 space-y-3">
                 <p className="text-[12.5px] text-white/60">Bu sezon başka maç yok.</p>
-                <button className="btn btn-primary" onClick={() => setTalking(true)}>
-                  Sezonu bitir
-                </button>
+                {multiplayer ? (
+                  <span className="rounded border border-[#e0c15a]/40 px-2.5 py-1 text-[10.5px] text-[#e0c15a]">
+                    Maçı hafta kartından oyna
+                  </span>
+                ) : (
+                  <button className="btn btn-primary" onClick={() => setTalking(true)}>
+                    Sezonu bitir
+                  </button>
+                )}
               </div>
             )}
           </div>

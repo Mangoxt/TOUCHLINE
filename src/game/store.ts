@@ -251,6 +251,11 @@ const createGameStore = () =>
     if (!career) return;
     const next = structuredClone(career);
     teamTalk(next, kind);
+    // Multiplayer never advances the week from here and never touches the save.
+    if (get().multiplayer) {
+      set({ career: next, toast: "Takım konuşması yapıldı. Maçı multiplayer hafta kartından oynarsın." });
+      return;
+    }
     set({ career: next });
     persist(next);
     get().continueGame();

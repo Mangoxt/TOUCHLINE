@@ -125,6 +125,8 @@ export default function MultiScreen() {
   const readyRef = useRef<Set<string>>(new Set());
   /** Tactics sent by guests, used by the host for player-vs-player matches. */
   const guestTacticsRef = useRef<Map<string, { formation: string; mentality: number }>>(new Map());
+  /** Fixture this player is already playing. Stops a second match in the same week. */
+  const playingRef = useRef<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -286,6 +288,23 @@ export default function MultiScreen() {
     resultsRef.current.set(fx.id, { fixtureId: fx.id, hg, ag, goals: [] });
   };
 
+  /** Keep the temporary career in sync: the fixture list shows the week's scores. */
+  const markWeekPlayed = (r: number, results: WeekResult[]) => {
+    const lid = leagueRef.current;
+    useGame.getState().updateMpCareer((c) => {
+      for (const x of results) {
+        const f = c.fixtures.find(
+          (y) => y.leagueId === lid && y.round === r && y.home === x.home && y.away === x.away,
+        );
+        if (f) {
+          f.played = true;
+          f.hg = x.hg;
+          f.ag = x.ag;
+        }
+      }
+    });
+  };
+
   const finishWeek = () => {
     const c0 = now();
     if (!c0) return;
@@ -315,6 +334,7 @@ export default function MultiScreen() {
     resultsRef.current = new Map();
     readyRef.current = new Set();
     guestTacticsRef.current = new Map();
+    playingRef.current = null;
     setWaitingHost(false);
     setRows(next);
     setWeekResults(results);
@@ -324,6 +344,7 @@ export default function MultiScreen() {
     roundRef.current = upcoming;
     setRound(upcoming);
     send({ type: "week", round: played, results, table: next });
+    markWeekPlayed(played, results);
     if (fixtures.length === 0 || upcoming > roundsOf(lid)) {
       setPhase("final");
       send({ type: "final" });
@@ -489,11 +510,14 @@ export default function MultiScreen() {
       setWeekResults(msg.results);
       setLastRound(msg.round);
       setMyResult(null);
+      playingRef.current = null;
       roundRef.current = msg.round + 1;
       setRound(msg.round + 1);
       setStatus("");
       setWaitingHost(false);
       setPhase("league");
+      // Store the scores in the game career so the fixture list shows them.
+      markWeekPlayed(msg.round, msg.results);
     } else if (msg.type === "final") {
       setPhase("final");
     } else if (msg.type === "info") {
@@ -539,6 +563,7 @@ export default function MultiScreen() {
     setRound(1);
     rowsRef.current = fillRows(leagueRef.current);
     setRows(rowsRef.current);
+    playingRef.current = null;
     setMyResult(null);
     setWeekResults([]);
     setLastRound(0);
@@ -560,6 +585,12 @@ export default function MultiScreen() {
       setStatus("Bu hafta maçın yok.");
       return;
     }
+    // One match per week: no second try for the same fixture.
+    if (resultsRef.current.has(fx.id) || playingRef.current === fx.id || myResult?.fixtureId === fx.id) {
+      setStatus("Bu haftaki maçını oynadın. Sonraki hafta için bekle.");
+      return;
+    }
+    playingRef.current = fx.id;
     // A match with two players in it is decided by the host, for both sides.
     if (isPvp(fx)) {
       const t = cur.tactics[myClubRef.current];
@@ -760,9 +791,12 @@ export default function MultiScreen() {
   // ── league: the full game, with a multiplayer week card on top ──
   if (phase === "league") {
     const isHost = role === "host";
+    // The week card is full on the hub screens and a thin line everywhere else.
+    const fullCard = screen === "home" || screen === "table";
     return (
       <Shell>
         <div className="space-y-3">
+          {fullCard ? (
           <div className="panel p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
@@ -835,6 +869,38 @@ export default function MultiScreen() {
               {!myResult && status && <div className="mt-2 text-[10.5px] text-[#8a8a8a]">{status}</div>}
             </div>
           </div>
+          ) : (
+            <div className="panel flex items-center gap-2 overflow-x-auto px-3 py-1.5 no-scrollbar">
+              <span className="num shrink-0 text-[10px] text-[#a0a0a0]">Hafta {round}/{totalRounds}</span>
+              <span className="h-3 w-px shrink-0 bg-white/12" />
+              <span className="num shrink-0 text-[10px] text-[#8a8a8a]">{myRow?.pts ?? 0} puan</span>
+              <span className="min-w-0 flex-1 truncate text-[11px] text-[#e6e6e6]">
+                {myFixture ? `${clubName(myFixture.home)} - ${clubName(myFixture.away)}` : "Bu hafta maçın yok"}
+              </span>
+              {myResult ? (
+                <span className="num shrink-0 text-[11px] font-bold text-white">
+                  {myResult.hg}-{myResult.ag}
+                </span>
+              ) : waitingHost ? (
+                <span className="shrink-0 text-[10px] text-[#e0c15a]">Bekleniyor…</span>
+              ) : null}
+              <button
+                className="btn btn-ghost shrink-0 !px-2 !py-0.5 text-[10px]"
+                onClick={() => setTacticsOpen(true)}
+                title="Takımı yönet"
+              >
+                <Icon name="tactics" size={11} /> Taktik
+              </button>
+              <button
+                className="btn btn-primary shrink-0 !px-2 !py-0.5 text-[10px]"
+                disabled={!myFixture || !!myResult || waitingHost}
+                onClick={playMyMatch}
+                title={myFixture ? "Maçı oyna" : "Bu hafta maçın yok"}
+              >
+                <Icon name="play" size={10} /> {myResult ? "Oynandı" : waitingHost ? "Bekleniyor…" : "Maçı oyna"}
+              </button>
+            </div>
+          )}
 
           {screen === "home" && liveEntries.length > 0 && (
             <div className="panel p-4">
