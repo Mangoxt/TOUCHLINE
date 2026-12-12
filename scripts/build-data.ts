@@ -58,26 +58,53 @@ interface LeagueDef {
   source: string;
   clubs: number;
   rep: number;
+  /** Real club list. Keeps promoted or renamed clubs out of the wrong league. */
+  members?: string[];
 }
+
+/** The source file uses a few placeholder club names. Map them to the real clubs. */
+const CLUB_RENAME: Record<string, string> = {
+  "Lombardia FC": "Inter",
+  "Milano FC": "AC Milan",
+  "Bergamo Calcio": "Atalanta",
+  Latium: "Lazio",
+};
 
 /** Every league we ship. Names are Turkish. */
 const LEAGUES: LeagueDef[] = [
-  { id: "eng1", name: "Premier Lig", country: "İngiltere", tier: 1, source: "Premier League", clubs: 20, rep: 90 },
+  {
+    id: "eng1", name: "Premier Lig", country: "İngiltere", tier: 1, source: "Premier League", clubs: 20, rep: 90,
+    members: ["Arsenal", "Manchester City", "Liverpool", "Man Utd", "Chelsea", "Spurs", "Aston Villa", "Newcastle Utd", "Crystal Palace", "Nott'm Forest", "Sunderland", "Everton", "Brentford", "Brighton", "AFC Bournemouth", "Leeds United", "Fulham", "Burnley", "Wolves", "West Ham"],
+  },
   { id: "eng2", name: "Championship", country: "İngiltere", tier: 2, source: "EFL Championship", clubs: 24, rep: 70 },
   { id: "eng3", name: "League One", country: "İngiltere", tier: 3, source: "EFL League One", clubs: 24, rep: 58 },
   { id: "eng4", name: "League Two", country: "İngiltere", tier: 4, source: "EFL League Two", clubs: 24, rep: 52 },
-  { id: "esp1", name: "LaLiga", country: "İspanya", tier: 1, source: "LALIGA EA SPORTS", clubs: 20, rep: 87 },
+  {
+    id: "esp1", name: "LaLiga", country: "İspanya", tier: 1, source: "LALIGA EA SPORTS", clubs: 20, rep: 87,
+    members: ["FC Barcelona", "Real Madrid", "Atlético de Madrid", "Athletic Club", "Villarreal CF", "Real Betis", "Real Sociedad", "Rayo Vallecano", "Celta", "CA Osasuna", "Valencia CF", "Getafe CF", "Sevilla FC", "RCD Espanyol", "Levante UD", "D. Alavés", "Elche CF", "Girona FC", "RCD Mallorca", "R. Oviedo"],
+  },
   { id: "esp2", name: "LaLiga Hypermotion", country: "İspanya", tier: 2, source: "LALIGA HYPERMOTION", clubs: 22, rep: 66 },
-  { id: "ita1", name: "Serie A", country: "İtalya", tier: 1, source: "Serie A Enilive", clubs: 20, rep: 86 },
+  {
+    id: "ita1", name: "Serie A", country: "İtalya", tier: 1, source: "Serie A Enilive", clubs: 20, rep: 86,
+    members: ["Inter", "AC Milan", "SSC Napoli", "AS Roma", "Juventus", "Atalanta", "Como", "Lazio", "Fiorentina", "Bologna", "Torino", "Genoa", "Udinese", "Cagliari", "Parma", "Lecce", "Sassuolo", "Pisa", "Cremonese", "Hellas Verona"],
+  },
   { id: "ita2", name: "Serie B", country: "İtalya", tier: 2, source: "Serie BKT", clubs: 20, rep: 65 },
-  { id: "ger1", name: "Bundesliga", country: "Almanya", tier: 1, source: "Bundesliga", clubs: 18, rep: 86 },
+  {
+    id: "ger1", name: "Bundesliga", country: "Almanya", tier: 1, source: "Bundesliga", clubs: 18, rep: 86,
+    members: ["FC Bayern München", "Borussia Dortmund", "Leverkusen", "RB Leipzig", "VfB Stuttgart", "TSG Hoffenheim", "Frankfurt", "SC Freiburg", "1. FSV Mainz 05", "M'gladbach", "FC Augsburg", "SV Werder Bremen", "1. FC Köln", "Union Berlin", "Hamburger SV", "Heidenheim", "VfL Wolfsburg", "FC St. Pauli"],
+  },
   { id: "ger2", name: "2. Bundesliga", country: "Almanya", tier: 2, source: "Bundesliga 2", clubs: 18, rep: 66 },
   { id: "ger3", name: "3. Liga", country: "Almanya", tier: 3, source: "3. Liga", clubs: 20, rep: 55 },
-  { id: "fra1", name: "Ligue 1", country: "Fransa", tier: 1, source: "Ligue 1 McDonald's", clubs: 18, rep: 84 },
+  {
+    id: "fra1", name: "Ligue 1", country: "Fransa", tier: 1, source: "Ligue 1 McDonald's", clubs: 18, rep: 84,
+    members: ["Paris SG", "OM", "AS Monaco", "LOSC Lille", "OL", "OGC Nice", "Strasbourg", "RC Lens", "Stade Brestois 29", "Stade Rennais FC", "Toulouse FC", "AJ Auxerre", "FC Nantes", "Havre AC", "Angers SCO", "FC Lorient", "Paris FC", "FC Metz"],
+  },
   { id: "fra2", name: "Ligue 2", country: "Fransa", tier: 2, source: "Ligue 2 BKT", clubs: 18, rep: 63 },
   { id: "ned1", name: "Eredivisie", country: "Hollanda", tier: 1, source: "Eredivisie", clubs: 18, rep: 78 },
   { id: "por1", name: "Liga Portugal", country: "Portekiz", tier: 1, source: "Liga Portugal", clubs: 18, rep: 78 },
-  { id: "tur1", name: "Süper Lig", country: "Türkiye", tier: 1, source: "Trendyol Süper Lig", clubs: 18, rep: 77 },
+  {
+    id: "tur1", name: "Süper Lig", country: "Türkiye", tier: 1, source: "Trendyol Süper Lig", clubs: 18, rep: 77,
+  },
   { id: "bel1", name: "Pro League", country: "Belçika", tier: 1, source: "1A Pro League", clubs: 16, rep: 74 },
   { id: "sco1", name: "Scottish Premiership", country: "İskoçya", tier: 1, source: "Scottish Premiership", clubs: 12, rep: 70 },
   { id: "aut1", name: "Avusturya Bundesliga", country: "Avusturya", tier: 1, source: "Ö. Bundesliga", clubs: 12, rep: 70 },
@@ -243,25 +270,61 @@ function pickColor(seed: string, which: number) {
 
 const usedClubIds = new Set<string>();
 
+/** Every club in the file, keyed by its real name. */
+const allClubs = new Map<string, Row[]>();
+for (const r of rows) {
+  if (!r.club) continue;
+  const name = CLUB_RENAME[r.club] ?? r.club;
+  const arr = allClubs.get(name) ?? [];
+  arr.push(r);
+  allClubs.set(name, arr);
+}
+
+const rankClub = (name: string, list: Row[]) => {
+  const ovrs = list.map((p) => num(p.overall_rating)).sort((a, b) => b - a);
+  const top11 = ovrs.slice(0, 11);
+  const avg = top11.reduce((a, b) => a + b, 0) / Math.max(1, top11.length);
+  return { name, list, avg, size: list.length };
+};
+
 for (const lg of LEAGUES) {
   const pool = rows.filter((r) => r.league === lg.source);
   const byClub = new Map<string, Row[]>();
   for (const r of pool) {
     if (!r.club) continue;
-    const arr = byClub.get(r.club) ?? [];
+    const name = CLUB_RENAME[r.club] ?? r.club;
+    const arr = byClub.get(name) ?? [];
     arr.push(r);
-    byClub.set(r.club, arr);
+    byClub.set(name, arr);
   }
-  const ranked = [...byClub.entries()]
-    .map(([name, list]) => {
-      const ovrs = list.map((p) => num(p.overall_rating)).sort((a, b) => b - a);
-      const top11 = ovrs.slice(0, 11);
-      const avg = top11.reduce((a, b) => a + b, 0) / Math.max(1, top11.length);
-      return { name, list, avg, size: list.length };
-    })
-    .filter((c) => c.size >= 13)
-    .sort((a, b) => b.avg - a.avg)
-    .slice(0, lg.clubs);
+
+  let ranked: { name: string; list: Row[]; avg: number; size: number }[];
+  if (lg.members) {
+    // Use the real member list, in order. Pull each club from the full file.
+    const picked = lg.members
+      .filter((name) => !usedClubIds.has(`c-${slug(name)}`))
+      .map((name) => {
+        const list = allClubs.get(name);
+        return list && list.length >= 13 ? rankClub(name, list) : null;
+      })
+      .filter((c): c is NonNullable<typeof c> => !!c);
+    // Fill any gap from the league pool, so the table stays the right size.
+    const taken = new Set(picked.map((c) => c.name));
+    const extra = [...byClub.entries()]
+      .map(([name, list]) => rankClub(name, list))
+      .filter((c) => c.size >= 13 && !taken.has(c.name))
+      .sort((a, b) => b.avg - a.avg);
+    ranked = [...picked, ...extra].slice(0, lg.clubs);
+  } else {
+    ranked = [...byClub.entries()]
+      .map(([name, list]) => rankClub(name, list))
+      .filter((c) => c.size >= 13)
+      .sort((a, b) => b.avg - a.avg)
+      .slice(0, lg.clubs);
+  }
+
+  // A club that already plays in a higher league must not appear twice.
+  ranked = ranked.filter((c) => !usedClubIds.has(`c-${slug(c.name)}`));
 
   const leagueClubs: string[] = [];
   for (const c of ranked) {
