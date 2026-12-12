@@ -75,6 +75,8 @@ interface GameState {
   startMultiplayer: (clubId: string, manager: string) => void;
   /** Leave the multiplayer lobby and go back to the start screen. */
   exitMultiplayer: () => void;
+  /** Change the temporary multiplayer career. It is never saved. */
+  updateMpCareer: (fn: (c: Career) => void) => void;
   go: (s: Screen) => void;
   setCareer: (c: Career) => void;
   continueGame: () => void;
@@ -294,6 +296,14 @@ const createGameStore = () =>
   setCareer: (career) => {
     set({ career });
     persist(career);
+  },
+
+  updateMpCareer: (fn) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    fn(next);
+    set({ career: next });
   },
 
   continueGame: () => {
