@@ -20,6 +20,8 @@ type Msg =
   | { type: "start"; round: number }
   | { type: "result"; fixtureId: string; hg: number; ag: number; goals: GoalNote[] }
   | { type: "week"; round: number; results: WeekResult[]; table: Record<string, TableRow> }
+  | { type: "ready"; fixtureId: string; clubId: string; tactics: { formation: string; mentality: number } | null }
+  | { type: "match"; fixtureId: string; hg: number; ag: number; goals: GoalNote[] }
   | { type: "final" }
   | { type: "info"; text: string };
 
@@ -82,6 +84,7 @@ export default function MultiScreen() {
   const [weekResults, setWeekResults] = useState<WeekResult[]>([]);
   const [lastRound, setLastRound] = useState(0);
   const [tacticsOpen, setTacticsOpen] = useState(false);
+  const [waitingHost, setWaitingHost] = useState(false);
 
   const peerRef = useRef<Peer | null>(null);
   const connRef = useRef<ReturnType<Peer["connect"]> | null>(null);
@@ -93,6 +96,10 @@ export default function MultiScreen() {
   const roundRef = useRef(1);
   const rowsRef = useRef<Record<string, TableRow>>({});
   const resultsRef = useRef<Map<string, MatchNote>>(new Map());
+  /** Clubs that pressed "play" for the current round. */
+  const readyRef = useRef<Set<string>>(new Set());
+  /** Tactics sent by guests, used by the host for player-vs-player matches. */
+  const guestTacticsRef = useRef<Map<string, { formation: string; mentality: number }>>(new Map());
 
   useEffect(() => {
     return () => {
@@ -281,6 +288,9 @@ export default function MultiScreen() {
     }
     rowsRef.current = next;
     resultsRef.current = new Map();
+    readyRef.current = new Set();
+    guestTacticsRef.current = new Map();
+    setWaitingHost(false);
     setRows(next);
     setWeekResults(results);
     setLastRound(played);
@@ -293,6 +303,48 @@ export default function MultiScreen() {
       setPhase("final");
       send({ type: "final" });
     }
+  };
+
+  /** Two players in the same fixture: only the host plays it out. */
+  const isPvp = (fx: { home: string; away: string }) =>
+    playersRef.current.filter((p) => p.clubId === fx.home || p.clubId === fx.away).length >= 2;
+
+  const goalNotes = (res: { events: { type: string; text: string; min: number; side: 0 | 1 }[] }) =>
+    res.events
+      .filter((e) => e.type === "goal" || e.type === "penalty")
+      .filter((e) => !/kaçtı|kurtardı|auta|direğe/.test(e.text))
+      .map((e) => ({ min: e.min, side: e.side, text: e.text }));
+
+  /** Host only: play a player-vs-player fixture and send the same score to everyone. */
+  const resolvePvp = (fixtureId: string) => {
+    if (roleRef.current !== "host" || resultsRef.current.has(fixtureId)) return;
+    const c = now();
+    const fx = c?.fixtures.find((f) => f.id === fixtureId);
+    if (!c || !fx) return;
+    const owners = playersRef.current.filter((p) => p.clubId === fx.home || p.clubId === fx.away);
+    if (owners.length < 2) return;
+    if (!owners.every((o) => readyRef.current.has(o.clubId))) return;
+
+    // Use the guest's own tactics, not the host's copy of that club.
+    const clone = structuredClone(c);
+    for (const [club, t] of guestTacticsRef.current) {
+      const tc = clone.tactics[club];
+      if (!tc) continue;
+      if (t.formation && t.formation !== tc.formation) {
+        tc.formation = t.formation;
+        const { lineup, bench } = autoLineup(clone, club, t.formation);
+        tc.lineup = lineup;
+        tc.bench = bench;
+      }
+      tc.mentality = t.mentality;
+    }
+
+    const res = simulateMatch(clone, fx, { detailed: true });
+    const note: MatchNote = { fixtureId, hg: res.hg, ag: res.ag, goals: goalNotes(res) };
+    resultsRef.current.set(fixtureId, note);
+    sendToAll({ type: "match", ...note });
+    if (myClubRef.current === fx.home || myClubRef.current === fx.away) setMyResult(note);
+    maybeFinalize();
   };
 
   const maybeFinalize = () => {
@@ -357,12 +409,24 @@ export default function MultiScreen() {
     } else if (msg.type === "result") {
       if (roleRef.current !== "host") return;
       const fx = now()?.fixtures.find((f) => f.id === msg.fixtureId);
-      // The host decides a match that one of its own players is in.
-      const hostInvolved = !!fx && (fx.home === myClubRef.current || fx.away === myClubRef.current);
-      if (!hostInvolved && !resultsRef.current.has(msg.fixtureId)) {
+      // Player-vs-player scores come from the host only.
+      if (fx && isPvp(fx)) return;
+      if (!resultsRef.current.has(msg.fixtureId)) {
         resultsRef.current.set(msg.fixtureId, { fixtureId: msg.fixtureId, hg: msg.hg, ag: msg.ag, goals: msg.goals });
       }
       maybeFinalize();
+    } else if (msg.type === "ready") {
+      if (roleRef.current !== "host") return;
+      if (msg.tactics) guestTacticsRef.current.set(msg.clubId, msg.tactics);
+      readyRef.current.add(msg.clubId);
+      resolvePvp(msg.fixtureId);
+    } else if (msg.type === "match") {
+      const fx = now()?.fixtures.find((f) => f.id === msg.fixtureId);
+      if (fx && (fx.home === myClubRef.current || fx.away === myClubRef.current)) {
+        setMyResult({ fixtureId: msg.fixtureId, hg: msg.hg, ag: msg.ag, goals: msg.goals });
+        setStatus("");
+      }
+      setWaitingHost(false);
     } else if (msg.type === "week") {
       rowsRef.current = msg.table;
       setRows(msg.table);
@@ -372,6 +436,7 @@ export default function MultiScreen() {
       roundRef.current = msg.round + 1;
       setRound(msg.round + 1);
       setStatus("");
+      setWaitingHost(false);
       setPhase("league");
     } else if (msg.type === "final") {
       setPhase("final");
@@ -411,6 +476,9 @@ export default function MultiScreen() {
     setMyResult(null);
     setWeekResults([]);
     setLastRound(0);
+    readyRef.current = new Set();
+    guestTacticsRef.current = new Map();
+    setWaitingHost(false);
     setPhase("league");
     setStatus("");
     sendToAll({ type: "start", round: 1 });
@@ -424,16 +492,26 @@ export default function MultiScreen() {
       setStatus("Bu hafta maçın yok.");
       return;
     }
+    // A match with two players in it is decided by the host, for both sides.
+    if (isPvp(fx)) {
+      const t = cur.tactics[myClubRef.current];
+      const tactics = t ? { formation: t.formation, mentality: t.mentality } : null;
+      if (roleRef.current === "host") {
+        readyRef.current.add(myClubRef.current);
+        setWaitingHost(true);
+        setStatus("Bu maçta rakibin de oyuncu. Ortak skor hesaplanıyor…");
+        resolvePvp(fx.id);
+      } else {
+        readyRef.current.add(myClubRef.current);
+        setWaitingHost(true);
+        setStatus("Bu maçta rakibin de oyuncu. Skoru ev sahibi belirleyecek…");
+        send({ type: "ready", fixtureId: fx.id, clubId: myClubRef.current, tactics });
+      }
+      return;
+    }
+
     const res = simulateMatch(cur, fx, { detailed: true });
-    const note: MatchNote = {
-      fixtureId: fx.id,
-      hg: res.hg,
-      ag: res.ag,
-      goals: res.events
-        .filter((e) => e.type === "goal" || e.type === "penalty")
-        .filter((e) => !/kaçtı|kurtardı|auta|direğe/.test(e.text))
-        .map((e) => ({ min: e.min, side: e.side, text: e.text })),
-    };
+    const note: MatchNote = { fixtureId: fx.id, hg: res.hg, ag: res.ag, goals: goalNotes(res) };
     resultsRef.current.set(fx.id, note);
     setMyResult(note);
     if (roleRef.current === "join") send({ type: "result", ...note });
@@ -653,11 +731,11 @@ export default function MultiScreen() {
                   </button>
                   <button
                     className="btn btn-primary"
-                    disabled={!myFixture || !!myResult}
+                    disabled={!myFixture || !!myResult || waitingHost}
                     onClick={playMyMatch}
                     title={myFixture ? "Maçı oyna" : "Bu hafta maçın yok"}
                   >
-                    <Icon name="play" size={12} /> {myResult ? "Oynandı" : "Maçı oyna"}
+                    <Icon name="play" size={12} /> {myResult ? "Oynandı" : waitingHost ? "Bekleniyor…" : "Maçı oyna"}
                   </button>
                 </div>
               </div>
