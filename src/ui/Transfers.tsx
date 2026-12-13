@@ -171,11 +171,16 @@ export default function Transfers() {
                     const ask = realPrice(career, p);
                     const av = availability(career, p);
                     return (
-                      <tr key={p.id} className="row-hover cursor-pointer" onClick={() => viewPlayer(p.id)}>
+                      <tr
+                        key={p.id}
+                        className={`row-hover cursor-pointer ${av.open ? "" : "opacity-45"}`}
+                        onClick={() => viewPlayer(p.id)}
+                        title={av.open ? undefined : `Kulüp bu oyuncuyu satmıyor (${av.label}).`}
+                      >
                         <td className="num text-[11px] font-semibold text-[#a4a4a4]">{p.pos}</td>
                         <td className="whitespace-nowrap font-medium text-[#f0f0f0]">
                           {p.name}
-                          {p.listed ? (
+                          {p.listed && av.open ? (
                             <span className="ml-2 rounded bg-[#242424] px-1 text-[9px] text-[#dcdcdc]">SATILIK</span>
                           ) : (
                             <span
@@ -200,7 +205,8 @@ export default function Transfers() {
                         <td>
                           <button
                             className="btn btn-ghost px-2 py-1 text-[11px]"
-                            disabled={!career.windowOpen || ask > budget}
+                            disabled={!career.windowOpen || ask > budget || !av.open}
+                            title={av.open ? undefined : `Kulüp bu oyuncuyu satmıyor (${av.label}).`}
                             onClick={(e) => {
                               e.stopPropagation();
                               bid(p.id, ask, wageDemand(p), 3);
