@@ -275,6 +275,17 @@ export interface TeamMatchStats {
   offsides?: number;
 }
 
+/** Packed positions of one half of a match, for the pitch view.
+ * Each frame holds 22 players (home first), then the ball: 47 floats. */
+export interface PitchReplay {
+  /** Match second of the first frame: 0 or 2700. */
+  start: number;
+  /** Seconds of match time between two frames. */
+  step: number;
+  frames: number;
+  data: Float32Array;
+}
+
 export interface MatchResult {
   fixtureId: string;
   home: string;
@@ -295,4 +306,6 @@ export interface MatchResult {
   incidents?: PendingIncident[];
   /** Build-up paths, in metres, used by the pitch view. */
   plays?: { min: number; side: 0 | 1; points: { x: number; y: number }[]; end: { x: number; y: number } }[];
+  /** Real player and ball positions from the simulation engine. */
+  replay?: PitchReplay;
 }

@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGame } from "../game/store";
 import { Crest } from "./components";
-import Pitch2D, { type PitchAction } from "./Pitch2D";
+import Pitch2D from "./Pitch2D";
 import { Icon } from "./icons";
-import { formationById } from "../game/formations";
 import { condition, fmtDate, shortName } from "../game/core";
-import type { MatchEvent, MatchResult } from "../types";
+import type { MatchEvent } from "../types";
 import { createPortal } from "react-dom";
 import IncidentPanel from "./IncidentPanel";
 import { card as cardSound, crowdRoar, fullTime, kick, netHit, post, setMuted, startCrowd, stopCrowd, unlockAudio, whistle } from "./matchAudio";
@@ -13,46 +12,6 @@ import { card as cardSound, crowdRoar, fullTime, kick, netHit, post, setMuted, s
 type Tab = "commentary" | "stats" | "lineups" | "events";
 
 const REFEREES = ["M. Kaya", "A. Yıldırım", "S. Demir", "E. Şahin", "C. Aydın", "H. Çelik"];
-
-const PITCH_TYPES = new Set<MatchEvent["type"]>(["kickoff", "half", "full", "goal", "shot", "miss", "save", "card", "sub", "injury", "info"]);
-
-/** The build-up path of this minute's move, if the engine made one. */
-function chainFor(live: MatchResult, minute: number, side: 0 | 1): { x: number; y: number }[] | undefined {
-  const play = (live.plays ?? []).find((p) => p.min === minute && p.side === side);
-  if (!play) return undefined;
-  return [...play.points, play.end];
-}
-
-function toPitch(e: MatchEvent, live?: MatchResult): PitchAction {
-  let type: PitchAction["type"] = "info";
-  if (e.type === "penalty") type = /kaçtı|kurtardı|auta|direğe/.test(e.text) ? "miss" : "goal";
-  else if (e.type === "woodwork") type = "miss";
-  else if (e.type === "corner" || e.type === "offside") type = "info";
-  else if (PITCH_TYPES.has(e.type)) type = e.type as PitchAction["type"];
-  const path = live ? chainFor(live, e.min, e.side) : undefined;
-  return { type, side: e.side, min: e.min, red: e.red, path };
-}
-
-/** These minutes run at normal speed. Every other minute goes by fast. */
-const KEY_TYPES = new Set<MatchEvent["type"]>(["goal", "penalty", "save", "miss", "woodwork", "card"]);
-
-const PRIORITY: Record<MatchEvent["type"], number> = {
-  goal: 100,
-  penalty: 90,
-  woodwork: 80,
-  save: 70,
-  miss: 65,
-  corner: 40,
-  card: 50,
-  offside: 30,
-  kickoff: 60,
-  half: 60,
-  full: 60,
-  shot: 70,
-  sub: 45,
-  injury: 55,
-  info: 10,
-};
 
 export default function MatchScreen() {
   const career = useGame((s) => s.career)!;
@@ -63,6 +22,9 @@ export default function MatchScreen() {
     shout: "push",
   });
   const [minute, setMinute] = useState(0);
+  /** Match clock in seconds. The pitch view reads it every frame. */
+  const clockRef = useRef(0);
+  const [secondHalfOn, setSecondHalfOn] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(2);
   const [tab, setTab] = useState<Tab>("commentary");
@@ -91,28 +53,31 @@ export default function MatchScreen() {
     return out;
   }, [live, minute]);
 
-  /** Minutes with a big moment play at real speed. The rest race past. */
-  const keyMinutes = useMemo(() => {
-    const set = new Set<number>();
-    if (!live) return set;
-    for (const e of live.events) if (KEY_TYPES.has(e.type)) set.add(e.min);
-    return set;
-  }, [live]);
-
+  // The clock runs with the screen refresh, so the pitch moves smoothly.
+  // 24 match seconds per real second means a match takes under four minutes.
   useEffect(() => {
-    if (!started || !playing || !live || minute >= 90) return;
-    const next = minute + 1;
-    if (next === 45) {
-      setPlaying(false);
-      setMinute(45);
-      return;
-    }
-    // A big moment always gets the same calm length. Quiet minutes race by.
-    const key = keyMinutes.has(next);
-    const delay = key ? 1700 : Math.max(40, 105 / speed);
-    const id = setTimeout(() => setMinute(next), delay);
-    return () => clearTimeout(id);
-  }, [started, playing, live, minute, speed, keyMinutes]);
+    if (!started || !playing || !live) return;
+    let raf = 0;
+    let last = 0;
+    const rate = 26 * speed;
+    const cap = secondHalfOn ? 5400 : 2700;
+    const step = (t: number) => {
+      const dt = last ? Math.min(0.08, (t - last) / 1000) : 0;
+      last = t;
+      const c = Math.min(cap, clockRef.current + dt * rate);
+      clockRef.current = c;
+      const m = Math.min(90, Math.max(0, Math.floor(c / 60)));
+      setMinute((old) => (old === m ? old : m));
+      if (c >= cap) {
+        setPlaying(false);
+        setMinute(cap / 60);
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [started, playing, live, speed, secondHalfOn]);
 
   // Crowd noise runs for the whole match. Big minutes add their own sounds.
   useEffect(() => {
@@ -238,13 +203,9 @@ export default function MatchScreen() {
   const homeT = career.tactics[live.home];
   const awayT = career.tactics[live.away];
 
-  const thisMinute = live.events.filter((e) => e.min === minute);
-  const action: PitchAction | null = thisMinute.length
-    ? toPitch(
-        thisMinute.reduce((a, b) => (PRIORITY[b.type] > PRIORITY[a.type] ? b : a)),
-        live,
-      )
-    : null;
+  const goalTimes = live.events
+    .filter((e) => e.type === "goal" || (e.type === "penalty" && !/kaçtı|kurtardı|auta|direğe/.test(e.text)))
+    .map((e) => ({ side: e.side, min: e.min }));
 
   const recent = visible.filter(
     (e) =>
@@ -386,20 +347,15 @@ export default function MatchScreen() {
             style={{ aspectRatio: "105 / 68", maxHeight: "min(64vh, 600px)" }}
           >
             <Pitch2D
-              homeSlots={formationById(homeT.formation).slots}
-              awaySlots={formationById(awayT.formation).slots}
+              replay={live.replay ?? null}
+              clockRef={clockRef}
+              goals={goalTimes}
               homePlayers={pitchPlayers(homeT.lineup, career)}
               awayPlayers={pitchPlayers(awayT.lineup, career)}
               homeColor={homeColor}
               awayColor={awayColor}
               homeAccent={homeColor2}
               awayAccent={awayColor2}
-              action={action}
-              minute={minute}
-              speed={speed}
-              highlight={null}
-              active={started && (playing || (minute >= 90 && !settled))}
-              onReplay={setReplayOn}
             />
           </div>
 
@@ -582,6 +538,7 @@ export default function MatchScreen() {
                     const dec = { ...halfPlan };
                     // Multiplayer watches its own match, so the break works as in single player.
                     secondHalf(dec);
+                    setSecondHalfOn(true);
                     setHalfPlan({ shout: "push" });
                     setPlaying(true);
                   }}
@@ -727,6 +684,8 @@ export default function MatchScreen() {
             className="btn btn-ghost ml-auto !px-3 !py-1 text-[11px] md:ml-0"
             onClick={() => {
               setStarted(true);
+              clockRef.current = 5400;
+              setSecondHalfOn(true);
               setMinute(90);
               setPlaying(false);
             }}
