@@ -1,9 +1,10 @@
-import type { Career, Fixture, GPlayer, MatchEvent, MatchResult, TeamMatchStats } from "../types";
+import type { Career, Fixture, GPlayer, MatchEvent, MatchResult, PendingIncident, TeamMatchStats } from "../types";
 import { applyResult, condition, roleRating, teamStrength } from "./core";
 import { formationById } from "./formations";
 import { hashSeed, makeRng, pick, weighted, type Rng } from "./rng";
 import { keepSpecialMorale } from "./specialPlayers";
 import { addNews } from "./news";
+import { rollMatchIncidents } from "./incidents";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -402,7 +403,30 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
 
   events.sort((a, b) => a.min - b.min);
 
-  return { fixtureId: fx.id, home: fx.home, away: fx.away, hg, ag, events, stats, scorers, ratings, motm, attendance, addedTime };
+  // Trouble on the pitch: bottles, scuffles, a bad call. Bad play brings more.
+  const userSide = fx.home === career.clubId ? 0 : fx.away === career.clubId ? 1 : -1;
+  let incidents: PendingIncident[] = [];
+  if (opts.detailed && userSide >= 0) {
+    const us = userSide === 0 ? hg : ag;
+    const them = userSide === 0 ? ag : hg;
+    incidents = rollMatchIncidents(career, rng, us < them);
+  }
+
+  return {
+    fixtureId: fx.id,
+    home: fx.home,
+    away: fx.away,
+    hg,
+    ag,
+    events,
+    stats,
+    scorers,
+    ratings,
+    motm,
+    attendance,
+    addedTime,
+    incidents,
+  };
 }
 
 /** Fast result for other leagues: score only. */

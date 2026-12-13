@@ -218,6 +218,24 @@ export interface Career {
   retired?: boolean;
   /** World news: other matches, transfers and league stories. */
   news?: NewsItem[];
+  /** Incidents that wait for the manager's choice. */
+  incidents?: PendingIncident[];
+  /** The choices already made, newest last. */
+  incidentLog?: { date: string; title: string; choice: string }[];
+}
+
+export interface PendingIncident {
+  id: string;
+  /** "match" plays inside the match screen, "club" in the club screens. */
+  where: "match" | "club";
+  defId: string;
+  date: string;
+  /** Player the story is about. */
+  target?: string;
+  /** The other club in the story. */
+  rival?: string;
+  /** Minute, for a match incident. */
+  min?: number;
 }
 
 export interface MatchEvent {
@@ -273,4 +291,6 @@ export interface MatchResult {
   /** Flavour: gate size and added time, both fixed for this fixture. */
   attendance: number;
   addedTime: number;
+  /** Problems on and around the pitch, one decision each. */
+  incidents?: PendingIncident[];
 }

@@ -6,6 +6,8 @@ import { Icon } from "./icons";
 import { formationById } from "../game/formations";
 import { condition, fmtDate, shortName } from "../game/core";
 import type { MatchEvent } from "../types";
+import { createPortal } from "react-dom";
+import IncidentPanel from "./IncidentPanel";
 import { card as cardSound, crowdRoar, fullTime, kick, netHit, post, setMuted, startCrowd, stopCrowd, unlockAudio, whistle } from "./matchAudio";
 
 type Tab = "commentary" | "stats" | "lineups" | "events";
@@ -192,6 +194,14 @@ export default function MatchScreen() {
     // Depend on the text, not the object: the memo makes a new object each render.
   }, [lastGoal?.text]);
 
+  // A new incident stops the clock until the manager answers.
+  useEffect(() => {
+    if (!started || !career) return;
+    const open = (career.incidents ?? []).some((i) => i.where === "match" && (i.min ?? 0) <= minute);
+    if (open) setPlaying(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minute, started, career?.incidents?.length]);
+
   const seedNum = useMemo(() => {
     if (!live) return 0;
     let h = 0;
@@ -202,6 +212,11 @@ export default function MatchScreen() {
   if (!live) {
     return <div className="panel p-6 text-[13px] text-[#a0a0a0]">Maç yüklenmedi. Devam düğmesine bas.</div>;
   }
+
+  // Trouble on the pitch: the game waits for one answer from the manager.
+  const openIncident = started
+    ? (career.incidents ?? []).find((i) => i.where === "match" && (i.min ?? 0) <= minute)
+    : undefined;
 
   const home = career.clubs[live.home];
   const away = career.clubs[live.away];
@@ -263,6 +278,19 @@ export default function MatchScreen() {
 
   return (
     <div className="space-y-3.5">
+      {openIncident &&
+        createPortal(
+          <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/85 p-4 pt-[8vh]">
+            <div className="w-full max-w-[520px]">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="label">Maç içi olay · {minute}'</span>
+                <span className="text-[10px] text-[#e0c15a]">Kararını bekliyor, saat durdu</span>
+              </div>
+              <IncidentPanel only="match" />
+            </div>
+          </div>,
+          document.body,
+        )}
             <div className="panel relative overflow-hidden !rounded-[24px]">
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-[3px]">
           <div className="flex-1" style={{ background: `linear-gradient(90deg, ${homeColor}, ${withAlpha(homeColor, 0)})` }} />

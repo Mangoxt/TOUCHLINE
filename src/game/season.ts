@@ -4,6 +4,7 @@ import { buildFixtures, inWindow, SEASON_START } from "./calendar";
 import { addNews } from "./news";
 import { generateYouth } from "./newCareer";
 import { buildPress } from "./morale";
+import { maybeClubIncident } from "./incidents";
 import { keepSpecialMorale } from "./specialPlayers";
 import { commitMatch, simulateDay } from "./match";
 import { hashSeed, makeRng, rint } from "./rng";
@@ -79,6 +80,9 @@ export function isMonday(iso: string) {
 export function weeklyTasks(career: Career, date: string) {
   if (!isMonday(date)) return;
   const rng = makeRng(hashSeed("week" + date + career.season));
+
+  // A club story every few weeks: a fight, a late player, an angry board.
+  maybeClubIncident(career, makeRng(hashSeed("incident" + date + career.season)));
 
   // The transfer window follows the calendar: summer, winter, and the short
   // window at the end of the season.

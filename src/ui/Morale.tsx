@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import { caColor, moraleLabel, squadOf } from "../game/core";
 import { TALK_OPTIONS, type TalkKind } from "../game/morale";
 import { teamTalkReply } from "../game/talkLines";
+import IncidentPanel from "./IncidentPanel";
 
 export default function Morale() {
   const career = useGame((s) => s.career)!;
@@ -119,6 +120,8 @@ export default function Morale() {
           </div>
         </Panel>
       </div>
+
+      <IncidentPanel />
 
       <div className="flex items-center gap-2">
         <div className="seg">

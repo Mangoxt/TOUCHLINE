@@ -17,6 +17,7 @@ import { playSecondHalf, simulateMatch } from "./match";
 import { clearCareer, loadCareer, saveCareer } from "./storage";
 import { autoLineup } from "./core";
 import { ensureSpecialPlayer } from "./specialPlayers";
+import { resolveIncident, talkAboutRival } from "./incidents";
 
 export type Screen =
   | "home"
@@ -85,6 +86,8 @@ interface GameState {
   setMpSend: (fn: ((msg: unknown) => void) | null) => void;
   setMpHalfHost: (d: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null) => void;
   setMpHalfGuest: (d: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null) => void;
+  decideIncident: (incidentId: string, optionId: string) => void;
+  talkRival: (rivalId: string) => void;
   /** Half-time decisions. The second half is played again with the new plan. */
   secondHalf: (o: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null }) => void;
   setTactics: (t: Tactics) => void;
@@ -101,6 +104,12 @@ interface GameState {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The match brings its own trouble. The decisions wait in the match screen. */
+function addIncidents(career: Career, res: MatchResult) {
+  if (!res.incidents?.length) return;
+  career.incidents = [...(career.incidents ?? []), ...res.incidents];
+}
 
 function persist(career: Career) {
   if (saveTimer) clearTimeout(saveTimer);
@@ -331,7 +340,8 @@ const createGameStore = () =>
       return;
     }
     if (fx) {
-      const res = simulateMatch(next, fx);
+      const res = simulateMatch(next, fx, { detailed: true });
+      addIncidents(next, res);
       set({ career: next, live: res, liveFixture: fx, screen: "match" });
       persist(next);
       return;
@@ -360,8 +370,9 @@ const createGameStore = () =>
       get().continueGame();
       return;
     }
-    const res = simulateMatch(career, fx);
-    set({ live: res, liveFixture: fx, screen: "match" });
+    const res = simulateMatch(career, fx, { detailed: true });
+    addIncidents(career, res);
+    set({ career: { ...career }, live: res, liveFixture: fx, screen: "match" });
   },
 
   endMatch: () => {
@@ -393,6 +404,24 @@ const createGameStore = () =>
   setMpSend: (fn) => set({ mpSend: fn }),
   setMpHalfHost: (d) => set({ mpHalfHost: d }),
   setMpHalfGuest: (d) => set({ mpHalfGuest: d }),
+
+  talkRival: (rivalId) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    const line = talkAboutRival(next, rivalId);
+    set({ career: next, toast: line ? `Basına: "${line}"` : null });
+    if (!get().multiplayer) persist(next);
+  },
+
+  decideIncident: (incidentId, optionId) => {
+    const career = get().career;
+    if (!career) return;
+    const next = structuredClone(career);
+    const line = resolveIncident(next, incidentId, optionId);
+    set({ career: next, toast: line || null });
+    if (!get().multiplayer) persist(next);
+  },
 
   setTactics: (t) => {
     const career = get().career;
