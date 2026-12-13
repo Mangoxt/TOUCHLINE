@@ -64,11 +64,22 @@ export default function MatchScreen() {
   const [popKey, setPopKey] = useState(0);
   const [mute, setMute] = useState(false);
   const [replayOn, setReplayOn] = useState(false);
-  const [shots, setShots] = useState<{ x: number; y: number; side: 0 | 1 }[]>([]);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const shotHandler = useRef<(s: { x: number; y: number; side: 0 | 1 }) => void>(() => {});
-  shotHandler.current = (s) => setShots((prev) => [...prev, s]);
+  /** Shots come from the match events, so the map always shows real shots. */
+  const shots = useMemo(() => {
+    if (!live) return [] as { x: number; y: number; side: 0 | 1 }[];
+    const out: { x: number; y: number; side: 0 | 1 }[] = [];
+    live.events.forEach((e, i) => {
+      if (e.min > minute) return;
+      if (!["goal", "save", "miss", "shot", "woodwork", "penalty"].includes(e.type)) return;
+      if (e.type === "penalty" && /kaçtı|kurtardı|auta|direğe/.test(e.text)) return;
+      const a = h01(`${e.min}:${i}:x`);
+      const b = h01(`${i}:${e.min}:y`);
+      out.push({ x: e.side === 0 ? 64 + a * 32 : 36 - a * 32, y: 18 + b * 64, side: e.side });
+    });
+    return out;
+  }, [live, minute]);
 
   /** Minutes with a big moment play at real speed. The rest race past. */
   const keyMinutes = useMemo(() => {
@@ -102,7 +113,6 @@ export default function MatchScreen() {
   }, [started]);
 
   useEffect(() => {
-    setShots([]);
     setReplayOn(false);
   }, [live?.fixtureId]);
 
@@ -227,6 +237,24 @@ export default function MatchScreen() {
 
   const motmPlayer = live.motm ? career.players[live.motm] : null;
 
+  // The engine gives the full-time stats. Show only the part already played,
+  // so the numbers grow with the clock and match the screen.
+  const k = Math.min(1, Math.max(0, minute) / 90);
+  const shown = live.stats.map((s) =>
+    minute >= 90
+      ? s
+      : {
+          ...s,
+          shots: Math.round(s.shots * k),
+          onTarget: Math.round(s.onTarget * k),
+          corners: Math.round(s.corners * k),
+          fouls: Math.round(s.fouls * k),
+          cards: Math.round(s.cards * k),
+          offsides: Math.round((s.offsides ?? 0) * k),
+          xg: Math.round(s.xg * k * 10) / 10,
+        },
+  );
+
   const topRated = [...Object.entries(live.ratings.home), ...Object.entries(live.ratings.away)]
     .map(([id, r]) => ({ p: career.players[id], r }))
     .filter((x) => x.p)
@@ -321,6 +349,8 @@ export default function MatchScreen() {
             <Pitch2D
               homeSlots={formationById(homeT.formation).slots}
               awaySlots={formationById(awayT.formation).slots}
+              homePlayers={pitchPlayers(homeT.lineup, career)}
+              awayPlayers={pitchPlayers(awayT.lineup, career)}
               homeColor={homeColor}
               awayColor={awayColor}
               homeAccent={homeColor2}
@@ -331,7 +361,6 @@ export default function MatchScreen() {
               highlight={null}
               active={started && (playing || (minute >= 90 && !settled))}
               onReplay={setReplayOn}
-              onShot={(s) => shotHandler.current(s)}
             />
           </div>
 
@@ -752,14 +781,14 @@ export default function MatchScreen() {
               </div>
               {(
                 [
-                  ["Topla oynama", `${live.stats[0].possession}%`, `${live.stats[1].possession}%`, live.stats[0].possession, live.stats[1].possession],
-                  ["Şut", live.stats[0].shots, live.stats[1].shots, live.stats[0].shots, live.stats[1].shots],
-                  ["İsabetli şut", live.stats[0].onTarget, live.stats[1].onTarget, live.stats[0].onTarget, live.stats[1].onTarget],
-                  ["Beklenen gol", live.stats[0].xg, live.stats[1].xg, live.stats[0].xg, live.stats[1].xg],
-                  ["Korner", live.stats[0].corners, live.stats[1].corners, live.stats[0].corners, live.stats[1].corners],
-                  ["Ofsayt", live.stats[0].offsides ?? 0, live.stats[1].offsides ?? 0, live.stats[0].offsides ?? 0, live.stats[1].offsides ?? 0],
-                  ["Faul", live.stats[0].fouls, live.stats[1].fouls, live.stats[0].fouls, live.stats[1].fouls],
-                  ["Kart", live.stats[0].cards, live.stats[1].cards, live.stats[0].cards, live.stats[1].cards],
+                  ["Topla oynama", `${shown[0].possession}%`, `${shown[1].possession}%`, shown[0].possession, shown[1].possession],
+                  ["Şut", shown[0].shots, shown[1].shots, shown[0].shots, shown[1].shots],
+                  ["İsabetli şut", shown[0].onTarget, shown[1].onTarget, shown[0].onTarget, shown[1].onTarget],
+                  ["Beklenen gol", shown[0].xg, shown[1].xg, shown[0].xg, shown[1].xg],
+                  ["Korner", shown[0].corners, shown[1].corners, shown[0].corners, shown[1].corners],
+                  ["Ofsayt", shown[0].offsides ?? 0, shown[1].offsides ?? 0, shown[0].offsides ?? 0, shown[1].offsides ?? 0],
+                  ["Faul", shown[0].fouls, shown[1].fouls, shown[0].fouls, shown[1].fouls],
+                  ["Kart", shown[0].cards, shown[1].cards, shown[0].cards, shown[1].cards],
                 ] as [string, string | number, string | number, number, number][]
               ).map(([label, a, b, na, nb]) => {
                 const total = Math.max(1, Number(na) + Number(nb));
@@ -779,6 +808,40 @@ export default function MatchScreen() {
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {tab === "stats" && (
+            <div className="border-t border-white/[0.06] p-4">
+              <div className="mb-2 flex items-center justify-between text-[9px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                <span>Oyuncu istatistikleri</span>
+                <span>Reyting · Gol</span>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {[
+                  { club: home, lineup: homeT.lineup, ratings: live.ratings.home },
+                  { club: away, lineup: awayT.lineup, ratings: live.ratings.away },
+                ].map(({ club, lineup, ratings }) => (
+                  <div key={club.id}>
+                    <div className="mb-1.5 flex items-center gap-1.5">
+                      <Crest club={club} size={14} />
+                      <span className="truncate text-[11px] font-semibold text-white">{club.name}</span>
+                    </div>
+                    {lineup.map((id) => {
+                      const p = career.players[id];
+                      if (!p) return null;
+                      return (
+                        <div key={id} className="flex items-center gap-2 border-b border-white/[0.04] py-1 text-[11px]">
+                          <span className="num w-4 shrink-0 text-[9.5px] text-[#7e7e7e]">{p.pos}</span>
+                          <span className="min-w-0 flex-1 truncate text-[#e0e0e0]">{p.name}</span>
+                          <span className="num shrink-0 text-[10.5px] text-[#b8b8b8]">{goalsBy.get(id) ?? 0}</span>
+                          {ratings[id] !== undefined && <RatingChip value={ratings[id]} />}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -866,7 +929,7 @@ export default function MatchScreen() {
                     {homeT.formation} · zihniyet {homeT.mentality + 1}/5
                   </div>
                 </div>
-                <span className="num text-[12px] font-semibold text-[#e8e8e8]">{live.stats[0].shots}</span>
+                <span className="num text-[12px] font-semibold text-[#e8e8e8]">{shown[0].shots}</span>
               </div>
               <div className="flex items-center gap-3">
                 <Crest club={away} size={26} />
@@ -876,7 +939,7 @@ export default function MatchScreen() {
                     {awayT.formation} · zihniyet {awayT.mentality + 1}/5
                   </div>
                 </div>
-                <span className="num text-[12px] font-semibold text-[#e8e8e8]">{live.stats[1].shots}</span>
+                <span className="num text-[12px] font-semibold text-[#e8e8e8]">{shown[1].shots}</span>
               </div>
             </div>
           </div>
@@ -924,6 +987,29 @@ function RatingChip({ value }: { value: number }) {
       {value.toFixed(1)}
     </span>
   );
+}
+
+/** Small stable number from a string, 0-1. The shot map uses it for spots. */
+function h01(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+/** Shirt list for the pitch view: name, number, role. */
+function pitchPlayers(lineup: string[], career: { players: Record<string, { name: string; pos: string }> }) {
+  const used = new Set<number>();
+  return lineup.map((id, i) => {
+    const p = career.players[id];
+    let num = i + 1;
+    if (p?.pos === "GK") num = 1;
+    while (used.has(num)) num++;
+    used.add(num);
+    return { name: p?.name ?? "", num: String(num), role: p?.pos ?? "", line: p?.pos === "GK" ? "GK" : "OUT" };
+  });
 }
 
 /** Lift very dark club colours so they stay visible on a dark screen. */

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Peer from "peerjs";
 import { useGame } from "../game/store";
-import { quickScore, simulateMatch } from "../game/match";
-import { makeRng, hashSeed } from "../game/rng";
+import { playSecondHalf, simulateMatch } from "../game/match";
 import { autoLineup, sortTable } from "../game/core";
 import { FORMATIONS, MENTALITIES, formationById } from "../game/formations";
-import type { TableRow, Tactics } from "../types";
+import type { Career, GPlayer, TableRow, Tactics } from "../types";
 import { Icon } from "./icons";
 import Shell from "./Shell";
 import Home from "./Home";
@@ -22,6 +21,40 @@ import MatchScreen from "./MatchScreen";
 
 type Player = { peer: string; manager: string; clubId: string; host?: boolean };
 type WeekResult = { home: string; away: string; hg: number; ag: number };
+/** A player's own club as he sees it: squad, tactics and formation. */
+type ClubState = { clubId: string; tactics: Tactics; players: GPlayer[] };
+type HalfPlan = { outId?: string | null; inId?: string | null; shout?: "push" | "calm" | "hold" | null };
+
+/** A paused multiplayer league, kept in the browser. */
+type SavedSession = {
+  leagueId: string;
+  round: number;
+  lastRound: number;
+  rows: Record<string, TableRow>;
+  weekResults: WeekResult[];
+  players: { manager: string; clubId: string }[];
+  savedAt: string;
+};
+
+const SESSION_KEY = "touchline.mp.session";
+
+function readSession(): SavedSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw ? (JSON.parse(raw) as SavedSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSession(s: SavedSession | null) {
+  try {
+    if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* storage is optional */
+  }
+}
 type GoalNote = { min: number; side: 0 | 1; text: string };
 type MatchNote = { fixtureId: string; hg: number; ag: number; goals: GoalNote[] };
 
@@ -41,10 +74,11 @@ type Msg =
   | { type: "club"; clubId: string; manager: string }
   | { type: "roster"; players: Player[]; leagueId: string }
   | { type: "start"; round: number }
-  | { type: "result"; fixtureId: string; hg: number; ag: number; goals: GoalNote[] }
+  | { type: "result"; fixtureId: string; hg: number; ag: number; goals: GoalNote[]; state?: ClubState; half?: HalfPlan }
   | { type: "week"; round: number; results: WeekResult[]; table: Record<string, TableRow> }
-  | { type: "ready"; fixtureId: string; clubId: string; tactics: { formation: string; mentality: number } | null }
+  | { type: "ready"; fixtureId: string; clubId: string; tactics: { formation: string; mentality: number } | null; state?: ClubState }
   | { type: "match"; fixtureId: string; hg: number; ag: number; goals: GoalNote[] }
+  | { type: "reset"; table: Record<string, TableRow> }
   | { type: "live"; round: number; entries: LiveEntry[] }
   | { type: "final" }
   | { type: "info"; text: string };
@@ -112,6 +146,7 @@ export default function MultiScreen() {
   const [tacticsOpen, setTacticsOpen] = useState(false);
   const [waitingHost, setWaitingHost] = useState(false);
   const [liveEntries, setLiveEntries] = useState<LiveEntry[]>([]);
+  const [saved, setSaved] = useState<SavedSession | null>(() => readSession());
 
   const peerRef = useRef<Peer | null>(null);
   const connRef = useRef<ReturnType<Peer["connect"]> | null>(null);
@@ -129,12 +164,21 @@ export default function MultiScreen() {
   const guestTacticsRef = useRef<Map<string, { formation: string; mentality: number }>>(new Map());
   /** Fixture this player is already playing. Stops a second match in the same week. */
   const playingRef = useRef<string | null>(null);
+  /** Squad and tactics of each guest, as the guest sees them. */
+  const guestStatesRef = useRef<Map<string, ClubState>>(new Map());
+  /** The player's club before kick-off, used by the host to check a score. */
+  const preHalfRef = useRef<ClubState | null>(null);
+  /** Waits for a slow player, then plays his match for him. */
+  const idleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** A saved league that the host reopened. */
+  const resumeRef = useRef<SavedSession | null>(null);
   /** Fixture the player is watching now, reported to the room when the match ends. */
   const watchFxRef = useRef<string | null>(null);
   const lastLiveRef = useRef<ReturnType<typeof useGame.getState>["live"]>(null);
 
   useEffect(() => {
     return () => {
+      if (idleRef.current) clearTimeout(idleRef.current);
       peerRef.current?.destroy();
       setMultiplayer(false, false);
       setMpSend(null);
@@ -156,6 +200,9 @@ export default function MultiScreen() {
   };
 
   const leave = () => {
+    if (idleRef.current) clearTimeout(idleRef.current);
+    idleRef.current = null;
+    resumeRef.current = null;
     try {
       connRef.current?.close();
     } catch {
@@ -189,17 +236,33 @@ export default function MultiScreen() {
     exitMultiplayer();
   };
 
-  const startHost = () => {
+  const startHost = (session?: SavedSession) => {
     if (!career) return;
     setRole("host");
     roleRef.current = "host";
+    resumeRef.current = session ?? null;
     setMultiplayer(true, true);
     const peer = new Peer();
     peerRef.current = peer;
     peer.on("open", (id) => {
       setCode(id);
-      setPhase("leagues");
-      setStatus("Oda hazır. Kodu arkadaşlarına ver.");
+      if (session) {
+        // Reopen a paused league: same table, same week.
+        leagueRef.current = session.leagueId;
+        setLeagueId(session.leagueId);
+        rowsRef.current = session.rows;
+        setRows(session.rows);
+        setWeekResults(session.weekResults);
+        setLastRound(session.lastRound);
+        roundRef.current = session.round;
+        setRound(session.round);
+        syncTableToCareer(session.rows);
+        setPhase("pick");
+        setStatus(`Kayıtlı lig açıldı: ${session.round}. hafta. Kulübünü yeniden seç.`);
+      } else {
+        setPhase("leagues");
+        setStatus("Oda hazır. Kodu arkadaşlarına ver.");
+      }
     });
     peer.on("connection", (conn) => {
       connsRef.current.set(conn.peer, conn);
@@ -288,9 +351,73 @@ export default function MultiScreen() {
     const c = now();
     const full = c?.fixtures.find((f) => f.id === fx.id);
     if (!c || !full) return;
-    const rng = makeRng(hashSeed(full.id + ":mp"));
-    const [hg, ag] = quickScore(c, full, rng);
-    resultsRef.current.set(fx.id, { fixtureId: fx.id, hg, ag, goals: [] });
+    const res = simulateMatch(c, full, { detailed: true });
+    resultsRef.current.set(fx.id, { fixtureId: fx.id, hg: res.hg, ag: res.ag, goals: goalNotes(res) });
+  };
+
+  /** Host: play the matches of everyone who has not played yet. */
+  const playLeftovers = () => {
+    if (roleRef.current !== "host") return;
+    const lid = leagueRef.current;
+    const r = roundRef.current;
+    for (const p of playersRef.current) {
+      const fx = fixtureFor(lid, r, p.clubId);
+      if (fx && !resultsRef.current.has(fx.id)) simulateLeftover(fx);
+    }
+    broadcastLive();
+    maybeFinalize();
+  };
+
+  /** A player who is idle too long does not block the group. */
+  const armIdle = () => {
+    if (idleRef.current) clearTimeout(idleRef.current);
+    idleRef.current = setTimeout(() => playLeftovers(), 180000);
+  };
+
+  /** The club as this player sees it: squad, tactics and formation. */
+  const myClubState = (): ClubState | null => {
+    const c = now();
+    const club = myClubRef.current;
+    if (!c || !club) return null;
+    const t = c.tactics[club];
+    if (!t) return null;
+    return {
+      clubId: club,
+      tactics: structuredClone(t),
+      players: Object.values(c.players).filter((p) => p.clubId === club),
+    };
+  };
+
+  /** Host: use the sender's own squad and tactics for his club. */
+  const applyClubState = (career: Career, st: ClubState) => {
+    for (const p of st.players) career.players[p.id] = p;
+    const t = career.tactics[st.clubId];
+    if (t) Object.assign(t, structuredClone(st.tactics));
+  };
+
+  /** Keep the game table equal to the multiplayer table. */
+  const syncTableToCareer = (table: Record<string, TableRow>) => {
+    const lid = leagueRef.current;
+    if (!lid) return;
+    useGame.getState().updateMpCareer((c) => {
+      c.tables[lid] = structuredClone(table);
+    });
+  };
+
+  const saveSession = (opts: { round: number; lastRound: number; weekResults: WeekResult[] }) => {
+    const lid = leagueRef.current;
+    if (!lid) return;
+    const s: SavedSession = {
+      leagueId: lid,
+      round: opts.round,
+      lastRound: opts.lastRound,
+      rows: rowsRef.current,
+      weekResults: opts.weekResults,
+      players: playersRef.current.map((p) => ({ manager: p.manager, clubId: p.clubId })),
+      savedAt: new Date().toISOString(),
+    };
+    writeSession(s);
+    setSaved(s);
   };
 
   /** Keep the temporary career in sync: the fixture list shows the week's scores. */
@@ -318,7 +445,6 @@ export default function MultiScreen() {
     const fixtures = fixturesOfRound(lid, played);
     const next: Record<string, TableRow> = { ...rowsRef.current };
     const results: WeekResult[] = [];
-    const rng = makeRng(hashSeed(`${lid}:${played}:hafta`));
     for (const fx of fixtures) {
       let hg: number;
       let ag: number;
@@ -327,7 +453,10 @@ export default function MultiScreen() {
         hg = mine.hg;
         ag = mine.ag;
       } else {
-        [hg, ag] = quickScore(c0, fx, rng);
+        // The other matches run through the same engine as a watched match.
+        const sim = simulateMatch(c0, fx);
+        hg = sim.hg;
+        ag = sim.ag;
       }
       if (!next[fx.home]) next[fx.home] = emptyRow(fx.home);
       if (!next[fx.away]) next[fx.away] = emptyRow(fx.away);
@@ -339,6 +468,7 @@ export default function MultiScreen() {
     resultsRef.current = new Map();
     readyRef.current = new Set();
     guestTacticsRef.current = new Map();
+    guestStatesRef.current = new Map();
     playingRef.current = null;
     setWaitingHost(false);
     setRows(next);
@@ -350,12 +480,15 @@ export default function MultiScreen() {
     setRound(upcoming);
     send({ type: "week", round: played, results, table: next });
     markWeekPlayed(played, results);
+    syncTableToCareer(next);
     if (fixtures.length === 0 || upcoming > roundsOf(lid)) {
       setPhase("final");
       send({ type: "final" });
     } else {
       broadcastLive();
+      armIdle();
     }
+    saveSession({ round: upcoming, lastRound: played, weekResults: results });
   };
 
   /** Two players in the same fixture: only the host plays it out. */
@@ -384,7 +517,10 @@ export default function MultiScreen() {
     resultsRef.current.set(fixtureId, note);
     setMyResult(note);
     if (roleRef.current === "join") {
-      send({ type: "result", ...note });
+      // The host checks the score with the same squad and the same break plan.
+      const state = preHalfRef.current ?? undefined;
+      const half = useGame.getState().mpHalfGuest ?? undefined;
+      send({ type: "result", ...note, state, half });
       setStatus("Sonucun gönderildi. Diğer oyuncular bekleniyor…");
     } else {
       const fx = now()?.fixtures.find((f) => f.id === fixtureId);
@@ -429,9 +565,11 @@ export default function MultiScreen() {
     if (owners.length < 2) return;
     if (!owners.every((o) => readyRef.current.has(o.clubId))) return;
 
-    // Use the guest's own tactics, not the host's copy of that club.
+    // Both guests play with their own squad and tactics, not the host's copy.
     useGame.getState().updateMpCareer((next) => {
+      for (const st of guestStatesRef.current.values()) applyClubState(next, st);
       for (const [club, t] of guestTacticsRef.current) {
+        if (guestStatesRef.current.has(club)) continue;
         const tc = next.tactics[club];
         if (!tc) continue;
         if (t.formation && t.formation !== tc.formation) {
@@ -513,16 +651,33 @@ export default function MultiScreen() {
       useGame.getState().go("home");
     } else if (msg.type === "result") {
       if (roleRef.current !== "host") return;
-      const fx = now()?.fixtures.find((f) => f.id === msg.fixtureId);
+      const c = now();
+      const fx = c?.fixtures.find((f) => f.id === msg.fixtureId);
       // Player-vs-player scores come from the host only.
       if (fx && isPvp(fx)) return;
-      if (!resultsRef.current.has(msg.fixtureId)) {
-        resultsRef.current.set(msg.fixtureId, { fixtureId: msg.fixtureId, hg: msg.hg, ag: msg.ag, goals: msg.goals });
+      if (resultsRef.current.has(msg.fixtureId)) return;
+      let note: MatchNote = { fixtureId: msg.fixtureId, hg: msg.hg, ag: msg.ag, goals: msg.goals };
+      // The host plays the same match with the sender's own squad. A faked
+      // score does not match and the host's score is used.
+      if (c && fx && msg.state) {
+        const clone = structuredClone(c);
+        clone.clubId = msg.state.clubId;
+        applyClubState(clone, msg.state);
+        let check = simulateMatch(clone, fx, { detailed: true });
+        if (msg.half) check = playSecondHalf(clone, check, fx, msg.half, msg.state.clubId);
+        if (check.hg !== msg.hg || check.ag !== msg.ag) {
+          note = { fixtureId: msg.fixtureId, hg: check.hg, ag: check.ag, goals: goalNotes(check) };
+          sendToAll({ type: "match", ...note });
+          sendToAll({ type: "info", text: "Skor doğrulanamadı. Maç ev sahibi tarafından yeniden oynatıldı." });
+        }
+        useGame.getState().updateMpCareer((next) => applyClubState(next, msg.state!));
       }
+      resultsRef.current.set(msg.fixtureId, note);
       broadcastLive();
       maybeFinalize();
     } else if (msg.type === "ready") {
       if (roleRef.current !== "host") return;
+      if (msg.state) guestStatesRef.current.set(msg.clubId, msg.state);
       if (msg.tactics) guestTacticsRef.current.set(msg.clubId, msg.tactics);
       readyRef.current.add(msg.clubId);
       resolvePvp(msg.fixtureId);
@@ -550,6 +705,30 @@ export default function MultiScreen() {
       setPhase("league");
       // Store the scores in the game career so the fixture list shows them.
       markWeekPlayed(msg.round, msg.results);
+      syncTableToCareer(msg.table);
+    } else if (msg.type === "reset") {
+      const lid = leagueRef.current;
+      useGame.getState().updateMpCareer((next) => {
+        for (const f of next.fixtures) {
+          if (f.leagueId !== lid) continue;
+          f.played = false;
+          f.hg = 0;
+          f.ag = 0;
+        }
+        next.tables[lid] = structuredClone(msg.table);
+      });
+      rowsRef.current = msg.table;
+      setRows(msg.table);
+      setWeekResults([]);
+      setLastRound(0);
+      setMyResult(null);
+      playingRef.current = null;
+      roundRef.current = 1;
+      setRound(1);
+      setStatus("");
+      setWaitingHost(false);
+      setPhase("league");
+      useGame.getState().go("home");
     } else if (msg.type === "final") {
       setPhase("final");
     } else if (msg.type === "info") {
@@ -591,21 +770,62 @@ export default function MultiScreen() {
   };
 
   const startLeague = () => {
-    roundRef.current = 1;
-    setRound(1);
-    rowsRef.current = fillRows(leagueRef.current);
+    const s = resumeRef.current;
+    const startRound = s?.round ?? 1;
+    rowsRef.current = s ? { ...s.rows } : fillRows(leagueRef.current);
     setRows(rowsRef.current);
+    setWeekResults(s?.weekResults ?? []);
+    setLastRound(s?.lastRound ?? 0);
     playingRef.current = null;
     setMyResult(null);
-    setWeekResults([]);
-    setLastRound(0);
     readyRef.current = new Set();
     guestTacticsRef.current = new Map();
+    guestStatesRef.current = new Map();
     setWaitingHost(false);
     setPhase("league");
     setStatus("");
-    sendToAll({ type: "start", round: 1 });
+    roundRef.current = startRound;
+    setRound(startRound);
+    if (s) sendToAll({ type: "week", round: startRound - 1, results: s.weekResults, table: rowsRef.current });
+    else sendToAll({ type: "start", round: 1 });
     broadcastLive();
+    armIdle();
+    saveSession({ round: startRound, lastRound: s?.lastRound ?? 0, weekResults: s?.weekResults ?? [] });
+    useGame.getState().go("home");
+  };
+
+  /** Start the league again from week 1 with the same fixture list. */
+  const restartLeague = () => {
+    if (roleRef.current !== "host") return;
+    const lid = leagueRef.current;
+    const table = fillRows(lid);
+    useGame.getState().updateMpCareer((next) => {
+      for (const f of next.fixtures) {
+        if (f.leagueId !== lid) continue;
+        f.played = false;
+        f.hg = 0;
+        f.ag = 0;
+      }
+      next.tables[lid] = structuredClone(table);
+    });
+    rowsRef.current = table;
+    setRows(table);
+    setWeekResults([]);
+    setLastRound(0);
+    setMyResult(null);
+    playingRef.current = null;
+    readyRef.current = new Set();
+    guestTacticsRef.current = new Map();
+    guestStatesRef.current = new Map();
+    roundRef.current = 1;
+    setRound(1);
+    setStatus("");
+    setWaitingHost(false);
+    setPhase("league");
+    sendToAll({ type: "reset", table });
+    broadcastLive();
+    armIdle();
+    saveSession({ round: 1, lastRound: 0, weekResults: [] });
     useGame.getState().go("home");
   };
 
@@ -636,7 +856,7 @@ export default function MultiScreen() {
         readyRef.current.add(myClubRef.current);
         setWaitingHost(true);
         setStatus("Bu maçta rakibin de oyuncu. Skoru ev sahibi belirleyecek…");
-        send({ type: "ready", fixtureId: fx.id, clubId: myClubRef.current, tactics });
+        send({ type: "ready", fixtureId: fx.id, clubId: myClubRef.current, tactics, state: myClubState() ?? undefined });
       }
       return;
     }
@@ -645,8 +865,9 @@ export default function MultiScreen() {
     const res = simulateMatch(cur, fx, { detailed: true });
     watchFxRef.current = fx.id;
     lastLiveRef.current = res;
+    preHalfRef.current = myClubState();
     setStatus("");
-    useGame.setState({ live: res, liveFixture: fx, screen: "match" });
+    useGame.setState({ live: res, liveFixture: fx, screen: "match", mpHalfGuest: null });
   };
 
   const patchTactics = (patch: Partial<Tactics>) => {
@@ -700,10 +921,34 @@ export default function MultiScreen() {
           </p>
           {!career && <div className="mt-3 text-[12px] text-[#d9603f]">Önce bir kulüp seç.</div>}
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button className="btn btn-primary" disabled={!career} onClick={startHost}>Oda kur</button>
+            <button className="btn btn-primary" disabled={!career} onClick={() => startHost()}>Oda kur</button>
             <input className="w-56" placeholder="Oda kodu" value={joinCode} onChange={(e) => setJoinCode(e.target.value)} />
             <button className="btn" disabled={!career || !joinCode.trim()} onClick={startJoin}>Katıl</button>
           </div>
+
+          {saved && (
+            <div className="mt-4 rounded-[10px] border border-white/12 bg-black/30 px-3 py-2.5">
+              <div className="label">Kayıtlı lig</div>
+              <div className="mt-0.5 text-[12px] text-white">
+                {career?.leagues[saved.leagueId]?.name ?? saved.leagueId} · {saved.round}. hafta
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button className="btn btn-primary !px-3 !py-1 text-[11px]" disabled={!career} onClick={() => startHost(saved)}>
+                  Devam et
+                </button>
+                <button
+                  className="btn btn-ghost !px-3 !py-1 text-[11px]"
+                  onClick={() => {
+                    writeSession(null);
+                    setSaved(null);
+                  }}
+                >
+                  Kaydı sil
+                </button>
+                <span className="text-[10.5px] text-[#8a8a8a]">Oda kurulur, herkes kulübünü yeniden seçer.</span>
+              </div>
+            </div>
+          )}
         </div>
       </Lobby>
     );
@@ -940,9 +1185,16 @@ export default function MultiScreen() {
 
           {screen === "home" && liveEntries.length > 0 && (
             <div className="panel p-4">
-              <div className="flex items-baseline justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div className="label">Bu hafta · {liveEntries.filter((e) => e.played).length}/{liveEntries.length} oynadı</div>
-                <span className="num text-[10px] text-[#7e7e7e]">Hafta {round}</span>
+                <div className="flex items-center gap-2">
+                  <span className="num text-[10px] text-[#7e7e7e]">Hafta {round}</span>
+                  {isHost && liveEntries.some((e) => !e.played) && (
+                    <button className="btn btn-ghost !px-2 !py-0.5 text-[10px]" onClick={playLeftovers}>
+                      Bekleyenleri oynat
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="mt-2 space-y-1">
                 {liveEntries.map((e) => (
@@ -1113,9 +1365,21 @@ export default function MultiScreen() {
           <p className="mt-1 text-[12px] text-[#a0a0a0]">
             Sen {myPos ? `${myPos}. sırada` : "tabloda"} bitirdin.
           </p>
-          <div className="mt-3 flex justify-center gap-2">
-            <button className="btn btn-primary" onClick={leave}>Lobiye dön</button>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            {role === "host" ? (
+              <button className="btn btn-primary" onClick={restartLeague}>
+                Yeni sezon
+              </button>
+            ) : (
+              <span className="text-[11px] text-[#8a8a8a]">Yeni sezonu ev sahibi başlatır.</span>
+            )}
+            <button className="btn btn-ghost" onClick={leave}>
+              Lobiye dön
+            </button>
           </div>
+          <p className="mt-2 text-[10.5px] text-[#7e7e7e]">
+            Yeni sezon aynı fikstür listesiyle başlar.
+          </p>
         </div>
       </Lobby>
     );
@@ -1139,7 +1403,11 @@ export default function MultiScreen() {
           </div>
         )}
         {status && <div className="mt-2 text-[11px] text-[#a0a0a0]">{status}</div>}
-        {role === "idle" && <button className="btn btn-primary mt-3" onClick={startHost}>Oda kur</button>}
+        {role === "idle" && (
+          <button className="btn btn-primary mt-3" onClick={() => startHost()}>
+            Oda kur
+          </button>
+        )}
         <button className="btn mt-3" onClick={leave}>
           Odadan çık
         </button>

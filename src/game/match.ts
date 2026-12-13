@@ -406,6 +406,64 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
 }
 
 /** Fast result for other leagues: score only. */
+/** Half time: apply the manager's plan and play the second 45 minutes.
+ * The single-player store and the multiplayer host both use this, so the
+ * same inputs always give the same score. */
+export function playSecondHalf(
+  career: Career,
+  live: MatchResult,
+  fx: Fixture,
+  plan: { outId?: string | null; inId?: string | null; shout?: "push" | "calm" | "hold" | null },
+  clubId: string = career.clubId,
+): MatchResult {
+  const t = career.tactics[clubId];
+  if (t && plan.outId && plan.inId) {
+    const at = t.lineup.indexOf(plan.outId);
+    const benchAt = t.bench.indexOf(plan.inId);
+    if (at >= 0 && benchAt >= 0) {
+      t.lineup[at] = plan.inId;
+      t.bench[benchAt] = plan.outId;
+    }
+  }
+  if (t && plan.shout === "push") t.mentality = Math.min(4, t.mentality + 1);
+  if (t && plan.shout === "hold") t.mentality = Math.max(0, t.mentality - 1);
+
+  // The break score comes from the first-half events, not from live.hg: that
+  // one is the full-time score, so the second half would add goals twice.
+  let halfScore: [number, number] = [0, 0];
+  for (const e of live.events) if (e.min <= 45) halfScore = [e.score[0], e.score[1]];
+  const firstHalfShare = 45 / 90;
+  const carry = (s: TeamMatchStats): TeamMatchStats => ({
+    possession: s.possession,
+    shots: Math.round(s.shots * firstHalfShare),
+    onTarget: Math.round(s.onTarget * firstHalfShare),
+    chances: Math.round(s.chances * firstHalfShare),
+    xg: Math.round(s.xg * firstHalfShare * 10) / 10,
+    corners: Math.round(s.corners * firstHalfShare),
+    fouls: Math.round(s.fouls * firstHalfShare),
+    cards: Math.round(s.cards * firstHalfShare),
+    offsides: Math.round((s.offsides ?? 0) * firstHalfShare),
+  });
+
+  const rest = simulateMatch(career, fx, {
+    detailed: true,
+    from: 46,
+    startScore: halfScore,
+    startStats: [carry(live.stats[0]), carry(live.stats[1])],
+    shout: plan.shout ?? null,
+    seed: hashSeed(`${fx.id}:${career.season}:ikinci-yari:${plan.shout ?? "yok"}`),
+  });
+
+  const before = live.events.filter((e) => e.min <= 45 && e.type !== "full");
+  const after = rest.events.filter((e) => e.min > 45 && e.type !== "full" && e.type !== "half");
+  const full = rest.events.find((e) => e.type === "full");
+  return {
+    ...rest,
+    events: [...before, ...after, ...(full ? [full] : [])],
+    scorers: [...live.scorers.filter((s) => s.min <= 45), ...rest.scorers],
+  };
+}
+
 export function quickScore(career: Career, fx: Fixture, rng: Rng): [number, number] {
   const t = career.tactics[fx.home] ?? career.tactics[career.clubId];
   const sH = teamStrength(career, fx.home, t);
