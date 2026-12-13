@@ -5,6 +5,7 @@ import { addNews } from "./news";
 import { generateYouth } from "./newCareer";
 import { buildPress } from "./morale";
 import { maybeClubIncident } from "./incidents";
+import { availability } from "./market";
 import { keepSpecialMorale } from "./specialPlayers";
 import { commitMatch, simulateDay } from "./match";
 import { hashSeed, makeRng, rint } from "./rng";
@@ -254,7 +255,15 @@ export function submitBid(career: Career, playerId: string, fee: number, wage: n
   if (fee > fin.transferBudget) {
     return { ok: false, message: `Bu bonservis transfer bütçenin üstünde (${money(fin.transferBudget)}).` };
   }
-  const asking = askingPrice(p);
+  // A club that wants to keep a player says no, or asks for a lot more.
+  const av = availability(career, p);
+  if (!av.open && fee < askingPrice(p) * av.premium * 1.05) {
+    return {
+      ok: false,
+      message: `${career.clubs[p.clubId].name} ${p.name} için \u201ckulübün planında\u201d diyor (${av.label}). Bu seviyede bir teklif yetmez.`,
+    };
+  }
+  const asking = Math.round(askingPrice(p) * av.premium);
   if (fee < asking * 0.72) {
     return { ok: false, message: `${career.clubs[p.clubId].name} ${money(fee)} teklifini reddetti. Yaklaşık ${money(asking)} istiyorlar.` };
   }

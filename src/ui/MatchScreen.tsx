@@ -5,7 +5,7 @@ import Pitch2D, { type PitchAction } from "./Pitch2D";
 import { Icon } from "./icons";
 import { formationById } from "../game/formations";
 import { condition, fmtDate, shortName } from "../game/core";
-import type { MatchEvent } from "../types";
+import type { MatchEvent, MatchResult } from "../types";
 import { createPortal } from "react-dom";
 import IncidentPanel from "./IncidentPanel";
 import { card as cardSound, crowdRoar, fullTime, kick, netHit, post, setMuted, startCrowd, stopCrowd, unlockAudio, whistle } from "./matchAudio";
@@ -16,13 +16,21 @@ const REFEREES = ["M. Kaya", "A. Yıldırım", "S. Demir", "E. Şahin", "C. Ayd�
 
 const PITCH_TYPES = new Set<MatchEvent["type"]>(["kickoff", "half", "full", "goal", "shot", "miss", "save", "card", "sub", "injury", "info"]);
 
-function toPitch(e: MatchEvent): PitchAction {
+/** The build-up path of this minute's move, if the engine made one. */
+function chainFor(live: MatchResult, minute: number, side: 0 | 1): { x: number; y: number }[] | undefined {
+  const play = (live.plays ?? []).find((p) => p.min === minute && p.side === side);
+  if (!play) return undefined;
+  return [...play.points, play.end];
+}
+
+function toPitch(e: MatchEvent, live?: MatchResult): PitchAction {
   let type: PitchAction["type"] = "info";
   if (e.type === "penalty") type = /kaçtı|kurtardı|auta|direğe/.test(e.text) ? "miss" : "goal";
   else if (e.type === "woodwork") type = "miss";
   else if (e.type === "corner" || e.type === "offside") type = "info";
   else if (PITCH_TYPES.has(e.type)) type = e.type as PitchAction["type"];
-  return { type, side: e.side, min: e.min, red: e.red };
+  const path = live ? chainFor(live, e.min, e.side) : undefined;
+  return { type, side: e.side, min: e.min, red: e.red, path };
 }
 
 /** These minutes run at normal speed. Every other minute goes by fast. */
@@ -232,7 +240,10 @@ export default function MatchScreen() {
 
   const thisMinute = live.events.filter((e) => e.min === minute);
   const action: PitchAction | null = thisMinute.length
-    ? toPitch(thisMinute.reduce((a, b) => (PRIORITY[b.type] > PRIORITY[a.type] ? b : a)))
+    ? toPitch(
+        thisMinute.reduce((a, b) => (PRIORITY[b.type] > PRIORITY[a.type] ? b : a)),
+        live,
+      )
     : null;
 
   const recent = visible.filter(

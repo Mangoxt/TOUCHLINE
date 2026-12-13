@@ -293,4 +293,6 @@ export interface MatchResult {
   addedTime: number;
   /** Problems on and around the pitch, one decision each. */
   incidents?: PendingIncident[];
+  /** Build-up paths, in metres, used by the pitch view. */
+  plays?: { min: number; side: 0 | 1; points: { x: number; y: number }[]; end: { x: number; y: number } }[];
 }

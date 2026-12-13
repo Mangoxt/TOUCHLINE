@@ -3,6 +3,7 @@ import { useGame } from "../game/store";
 import { Panel, CaBadge, Crest, Pill } from "./components";
 import { caColor, money } from "../game/core";
 import { askingPrice, wageDemand } from "../game/season";
+import { availability, isRealistic, realPrice } from "../game/market";
 import { SPECIAL_ID, isSpecialPlayer } from "../game/specialPlayers";
 import { Icon } from "./icons";
 import type { Line } from "../types";
@@ -21,6 +22,7 @@ export default function Transfers() {
   const [minCa, setMinCa] = useState(72);
   const [maxAge, setMaxAge] = useState(34);
   const [listedOnly, setListedOnly] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [limit, setLimit] = useState(40);
 
   const budget = career.finances[career.clubId].transferBudget;
@@ -37,7 +39,9 @@ export default function Transfers() {
       if (p.ca < minCa || p.age > maxAge) continue;
       if (listedOnly && !p.listed) continue;
       if (needle && !p.name.toLowerCase().includes(needle)) continue;
-      if (askingPrice(p) > feeCap) continue;
+      // By default the market shows players a club would really sell.
+      if (showAll ? false : !isRealistic(career, p)) continue;
+      if (realPrice(career, p) > feeCap) continue;
       out.push(p);
       if (out.length > 900) break;
     }
@@ -47,7 +51,7 @@ export default function Transfers() {
       out.unshift(special);
     }
     return out.sort((a, b) => Number(isSpecialPlayer(b.id)) - Number(isSpecialPlayer(a.id)) || b.ca - a.ca);
-  }, [career, q, line, leagueId, maxFee, minCa, maxAge, listedOnly]);
+  }, [career, q, line, leagueId, maxFee, minCa, maxAge, listedOnly, showAll]);
 
   const incoming = career.offers.filter((o) => o.incoming && o.status === "pending");
   const counters = career.offers.filter((o) => !o.incoming && o.status === "counter");
@@ -120,6 +124,13 @@ export default function Transfers() {
               <input type="checkbox" checked={listedOnly} onChange={(e) => setListedOnly(e.target.checked)} />
               Sadece listedekiler
             </label>
+            <label
+              className="flex cursor-pointer items-center gap-1.5 pb-2 text-[11px] text-[#b0b0b0]"
+              title="Kulüplerin satmak istemediği oyuncuları da göster"
+            >
+              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+              Herkesi göster
+            </label>
             <button
               className="btn btn-ghost mb-0.5"
               onClick={() => {
@@ -130,6 +141,7 @@ export default function Transfers() {
                 setMinCa(72);
                 setMaxAge(34);
                 setListedOnly(false);
+                setShowAll(false);
               }}
             >
               Sıfırla
@@ -156,13 +168,23 @@ export default function Transfers() {
                 <tbody>
                   {results.slice(0, limit).map((p) => {
                     const club = career.clubs[p.clubId!];
-                    const ask = askingPrice(p);
+                    const ask = realPrice(career, p);
+                    const av = availability(career, p);
                     return (
                       <tr key={p.id} className="row-hover cursor-pointer" onClick={() => viewPlayer(p.id)}>
                         <td className="num text-[11px] font-semibold text-[#a4a4a4]">{p.pos}</td>
                         <td className="whitespace-nowrap font-medium text-[#f0f0f0]">
                           {p.name}
-                          {p.listed && <span className="ml-2 rounded bg-[#242424] px-1 text-[9px] text-[#dcdcdc]">SATILIK</span>}
+                          {p.listed ? (
+                            <span className="ml-2 rounded bg-[#242424] px-1 text-[9px] text-[#dcdcdc]">SATILIK</span>
+                          ) : (
+                            <span
+                              className="ml-2 rounded px-1 text-[9px]"
+                              style={{ background: av.open ? "#1a2420" : "#201818", color: av.open ? "#8fd6a2" : "#c98c8c" }}
+                            >
+                              {av.label.toUpperCase()}
+                            </span>
+                          )}
                         </td>
                         <td>
                           <div className="flex items-center gap-1.5 text-[12px] text-[#b0b0b0]">

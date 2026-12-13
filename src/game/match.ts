@@ -220,10 +220,35 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
 
   const possessionProb = clamp(0.5 + (sH.mid - sA.mid) * 0.012, 0.32, 0.68);
 
+  /** Build-up: a short passing move that ends near the goal. The pitch view
+   * plays these points, so the ball always travels a real path. */
+  const plays: MatchResult["plays"] = [];
+  const buildUp = (side: 0 | 1, min: number) => {
+    const home = side === 0;
+    const dir = home ? 1 : -1;
+    const startX = home ? 18 + rng() * 20 : 82 - rng() * 20;
+    const points: { x: number; y: number }[] = [{ x: startX, y: 12 + rng() * 44 }];
+    const passes = 2 + Math.floor(rng() * 3);
+    for (let i = 1; i <= passes; i++) {
+      const t = i / (passes + 1);
+      const x = startX + dir * t * (62 - Math.abs(startX - 52) * 0.3) * 0.62;
+      points.push({
+        x: clamp(x, 8, 97),
+        y: clamp(points[i - 1].y + (rng() - 0.5) * 26, 8, 60),
+      });
+    }
+    const end = {
+      x: clamp(home ? 78 + rng() * 12 : 22 - rng() * 12, 12, 93),
+      y: clamp(24 + rng() * 20, 16, 52),
+    };
+    plays.push({ min, side, points, end });
+  };
+
   /** One attack: a shot that can be a goal, a save, a woodwork hit or a miss. */
   const attack = (side: 0 | 1, att: number, def: number, min: number) => {
     const list = side === 0 ? shootersH : shootersA;
     if (list.length === 0) return;
+    buildUp(side, min);
     const shooter = weighted(rng, list, list.map(attWeight));
     const team = teamName(side);
     const xg = clamp(0.095 + (att - def) * 0.0026 + (rng() - 0.5) * 0.07, 0.02, 0.5);
@@ -426,6 +451,7 @@ export function simulateMatch(career: Career, fx: Fixture, opts: SimOptions = {}
     attendance,
     addedTime,
     incidents,
+    plays,
   };
 }
 

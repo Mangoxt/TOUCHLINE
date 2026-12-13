@@ -6,6 +6,8 @@ export interface PitchAction {
   side: 0 | 1;
   min: number;
   red?: boolean;
+  /** Build-up points in metres: passes, then the shot. */
+  path?: { x: number; y: number }[];
 }
 
 export interface PitchPlayer {
@@ -128,6 +130,14 @@ export default function Pitch2D(props: PitchProps) {
     let ballVel: Vec = { x: 0, y: 0 };
     let ballOwner: number | null = null;
     let shot: Shot | null = null;
+    /** A passing move that runs before the shot. */
+    let route: {
+      pts: { x: number; y: number }[];
+      i: number;
+      kind: Shot["kind"];
+      side: 0 | 1;
+      hold: number;
+    } | null = null;
     let celebrate: { x: number; y: number; life: number } | null = null;
     let flash = 0;
     let card: { x: number; y: number; red: boolean; life: number } | null = null;
@@ -337,7 +347,37 @@ export default function Pitch2D(props: PitchProps) {
       if (key === "" && st.minute !== lastMinute) lastMinute = st.minute;
 
       // Ball physics: an owner keeps it at his feet, a shot flies to its target.
-      if (shot) {
+      if (route) {
+        const target = route.pts[route.i];
+        const dx = target.x - ball.x;
+        const dy = target.y - ball.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 1.2) {
+          const pace = 34 * dt;
+          ball.x += (dx / d) * Math.min(d, pace);
+          ball.y += (dy / d) * Math.min(d, pace);
+          ballOwner = null;
+        } else if (route.hold > 0) {
+          route.hold -= dt;
+        } else {
+          route.i++;
+          route.hold = 0.12;
+        }
+        if (route.i >= route.pts.length) {
+          const last = route.pts[route.pts.length - 1];
+          const home = route.side === 0;
+          const kind = route.kind;
+          const goal: Vec = { x: home ? W - 0.6 : 0.6, y: H / 2 + rand(-3.2, 3.2) };
+          const to: Vec =
+            kind === "goal"
+              ? goal
+              : kind === "save"
+                ? { x: home ? W - 3 : 3, y: H / 2 + rand(-6, 6) }
+                : { x: home ? W + 1 : -1, y: H / 2 + rand(-11, 11) };
+          shot = { from: { ...last }, to, side: route.side, t: 0, kind };
+          route = null;
+        }
+      } else if (shot) {
         shot.t = Math.min(1, shot.t + dt * 1.9);
         const e = 1 - Math.pow(1 - shot.t, 2);
         ball.x = lerp(shot.from.x, shot.to.x, e);
@@ -505,6 +545,20 @@ export default function Pitch2D(props: PitchProps) {
             : kind === "save"
               ? { x: home ? W - 3 : 3, y: H / 2 + rand(-6, 6) }
               : { x: home ? W + 1 : -1, y: H / 2 + rand(-11, 11) };
+        if (a.path && a.path.length > 1 && kind !== "goal") {
+          // A save or a miss plays its passes first.
+          route = { pts: a.path, i: 1, kind, side: a.side, hold: 0 };
+          ball.x = a.path[0].x;
+          ball.y = a.path[0].y;
+          shot = null;
+          ballOwner = null;
+          camTarget.zoom = 1.12;
+          camTarget.x = ball.x;
+          camTarget.y = ball.y;
+          void from;
+          void to;
+          return;
+        }
         shot = { from, to, side: a.side, t: 0, kind };
         ballOwner = null;
         if (a.type === "save" || a.type === "miss") {

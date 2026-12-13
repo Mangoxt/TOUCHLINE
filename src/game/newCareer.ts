@@ -1,12 +1,13 @@
 import type { Career, Finance, GPlayer, TableRow, World } from "../types";
 import { defaultTactics, money, marketValue, wageFor } from "./core";
 import { buildFixtures, SEASON_START } from "./calendar";
-import { makeRng, rint } from "./rng";
+import { hashSeed, makeRng, rint } from "./rng";
 import { ensureSpecialPlayer } from "./specialPlayers";
 
 export const SEASON = 2026;
 
 export function newCareer(world: World, clubId: string, manager: string): Career {
+  const marketRng = makeRng(hashSeed(`liste:${clubId}:${SEASON}`));
   const players: Record<string, GPlayer> = {};
   const squads: Record<string, string[]> = {};
   for (const c of world.clubs) squads[c.id] = [];
@@ -37,7 +38,9 @@ export function newCareer(world: World, clubId: string, manager: string): Career
       ban: 0,
       stats: { apps: 0, goals: 0, assists: 0, ratingSum: 0 },
       traits: p.traits,
-      listed: false,
+      // Some players are on the transfer list from the start. Old and
+      // cheap squad players go first; a star almost never does.
+      listed: marketRng() < (ca > 84 ? 0.03 : ca > 78 ? 0.07 : 0.16),
     };
     players[gp.id] = gp;
     (squads[p.clubId] ??= []).push(gp.id);
