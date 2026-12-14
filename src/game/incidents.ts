@@ -36,20 +36,12 @@ function make(career: Career, rng: Rng, defId: string, where: "match" | "club", 
   };
 }
 
-/** Bad football brings trouble: bottles, scuffles, a referee call. */
+/** Bad football brings trouble: bottles, scuffles, a referee call. At most one per match, and not every match. */
 export function rollMatchIncidents(career: Career, rng: Rng, weak: boolean): PendingIncident[] {
-  const out: PendingIncident[] = [];
-  const chance = weak ? 0.6 : 0.3;
-  if (rng() > chance) return out;
-  const count = rng() < (weak ? 0.35 : 0.1) ? 2 : 1;
-  const used = new Set<string>();
-  for (let i = 0; i < count; i++) {
-    const def = pick(rng, MATCH_INCIDENTS);
-    if (used.has(def.id)) continue;
-    used.add(def.id);
-    out.push(make(career, rng, def.id, "match", 8 + Math.floor(rng() * 74)));
-  }
-  return out;
+  const chance = weak ? 0.3 : 0.12;
+  if (rng() > chance) return [];
+  const def = pick(rng, MATCH_INCIDENTS);
+  return [make(career, rng, def.id, "match", 10 + Math.floor(rng() * 70))];
 }
 
 /** One club story per week at most, and not every week. */
