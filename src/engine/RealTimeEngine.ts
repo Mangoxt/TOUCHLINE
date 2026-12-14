@@ -3536,7 +3536,7 @@ export default class RealTimeEngine {
                 + goalkeeper.attributes.handling * 0.20
                 + goalkeeper.attributes.positioning * 0.22) / 20
             : 0.45;
-        const saveChance = this.clamp(0.57 + (gkQuality - 0.72) * 0.58 - (action.quality - 0.56) * 0.55 - this.qualityDiff(action.teamSide) * 0.20, 0.20, 0.80);
+        const saveChance = this.clamp(0.54 + (gkQuality - 0.72) * 0.58 - (action.quality - 0.56) * 0.55 - this.qualityDiff(action.teamSide) * 0.20, 0.20, 0.78);
 
         if (inGoalFrame && this.random() > saveChance) {
             this.state.score[action.teamSide] += 1;
