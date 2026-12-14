@@ -146,7 +146,7 @@ export function generateYouth(career: Career, clubId: string, count: number, see
   const last = ["Silva", "Yılmaz", "Novak", "Duarte", "Mertens", "Okafor", "Bianchi", "Kovac", "Lindqvist", "Moreau", "Hansen", "Reyes", "Demir", "Aydın", "Kaya", "Şahin"];
   const positions: [string, "GK" | "DEF" | "MID" | "ATT"][] = [
     ["GK", "GK"], ["CB", "DEF"], ["LB", "DEF"], ["RB", "DEF"],
-    ["DM", "MID"], ["CM", "MID"], ["AM", "MID"],
+    ["DM", "MID"], ["CM", "MID"], ["CAM", "MID"],
     ["ST", "ATT"], ["RW", "ATT"], ["LW", "ATT"],
   ];
   const rep = career.clubs[clubId].reputation;
@@ -187,12 +187,12 @@ export function generateYouth(career: Career, clubId: string, count: number, see
 
 /** Fill thin squads (fewer than 16 players) with generated youth players. */
 export function padSquads(career: Career) {
-  const rng = makeRng(12345);
+  const rng = makeRng(12345 + career.season * 997);
   const first = ["Luca", "Marco", "Deniz", "Tom", "Jonas", "Ali", "Pedro", "Nico", "Kenan", "Owen", "Hugo", "Milan"];
   const last = ["Silva", "Yilmaz", "Novak", "Duarte", "Mertens", "Okafor", "Bianchi", "Kovac", "Lindqvist", "Moreau", "Hansen", "Reyes"];
   const positions: [string, "GK" | "DEF" | "MID" | "ATT"][] = [
     ["GK", "GK"], ["CB", "DEF"], ["CB", "DEF"], ["LB", "DEF"], ["RB", "DEF"],
-    ["DM", "MID"], ["CM", "MID"], ["CM", "MID"], ["AM", "MID"],
+    ["DM", "MID"], ["CM", "MID"], ["CM", "MID"], ["CAM", "MID"],
     ["ST", "ATT"], ["RW", "ATT"], ["LW", "ATT"],
   ];
   for (const [clubId, ids] of Object.entries(career.squads)) {
@@ -202,7 +202,7 @@ export function padSquads(career: Career) {
       const rep = career.clubs[clubId].reputation;
       const ca = Math.max(42, Math.min(72, Math.round(rep * 0.55 + rint(rng, -6, 8))));
       const age = rint(rng, 17, 21);
-      const id = `y-${clubId}-${need}-${randId(rng)}`;
+      const id = `y-${clubId}-${career.season}-${need}-${randId(rng)}`;
       const a = Array.from({ length: 24 }, () => Math.max(25, Math.min(85, ca + rint(rng, -10, 10))));
       career.players[id] = {
         id,
@@ -219,7 +219,7 @@ export function padSquads(career: Career) {
         a,
         value: marketValue(ca, age),
         wage: wageFor(ca, age),
-        contract: SEASON + 3,
+        contract: career.season + 3,
         fitness: 90,
         morale: 65,
         form: 50,

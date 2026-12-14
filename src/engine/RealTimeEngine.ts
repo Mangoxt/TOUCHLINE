@@ -25,6 +25,7 @@ export type MatchPhase =
     | 'goal_kick'
     | 'free_kick'
     | 'penalty'
+    | 'goal_celebration'
     | 'injury_stoppage'
     | 'substitution'
     | 'half_time'
@@ -82,6 +83,38 @@ export type PlayerIntentType =
     | 'recover'
     | 'attack_second_ball';
 
+const INTENSE_INTENTS = new Set<PlayerIntentType>([
+    'press',
+    'recover',
+    'attack_second_ball',
+    'receive_pass',
+    'dribble',
+    'overlap',
+    'attack_box',
+    'make_forward_run',
+    'track_runner',
+]);
+
+const DEFENCE_SET = new Set<Position>(defencePositions);
+const MIDFIELD_SET = new Set<Position>(midfieldPositions);
+const ATTACK_SET = new Set<Position>(attackPositions);
+const WIDE_DEFENDER_SET = new Set<Position>([Position.LB, Position.RB, Position.LWB, Position.RWB]);
+const WIDE_ATTACKER_SET = new Set<Position>([Position.LM, Position.RM, Position.LW, Position.RW, Position.LF, Position.RF]);
+const ROUTE_LED_PATTERNS = new Set<AttackPattern>([
+    'switch_of_play',
+    'overlap',
+    'underlap',
+    'through_ball',
+    'cross',
+    'cutback',
+    'late_run',
+    'rebound',
+    'second_ball',
+    'set_piece',
+    'central_combination',
+    'defensive_transition',
+]);
+
 export type RealTimeEventType =
     'match_start'
     | 'kickoff'
@@ -104,6 +137,7 @@ export type RealTimeEventType =
     | 'advantage'
     | 'aerial_duel'
     | 'blocked_shot'
+    | 'woodwork'
     | 'goalkeeper_claim'
     | 'goalkeeper_punch'
     | 'pass'
@@ -118,6 +152,8 @@ export type RealTimeEventType =
     | 'goal'
     | 'recovery';
 
+export type EngineShout = 'push' | 'calm' | 'hold' | 'press';
+
 export interface Tactics {
     formation: string;
     style: TacticalStyle;
@@ -125,6 +161,8 @@ export interface Tactics {
     width: number;
     tempo: number;
     mentality: Mentality;
+    mentalityLevel?: number;
+    shout?: EngineShout | null;
     defensiveLine: number;
     compactness: number;
     focus: AttackingFocus;
@@ -156,6 +194,8 @@ export interface SimulatedPlayer {
     y: number;
     target: Vector2;
     stamina: number;
+    baseSpeed: number;
+    staminaFactor: number;
     attributes: PlayerAttributes;
     currentIntent: PlayerIntent;
     actionCooldown: number;
@@ -168,6 +208,7 @@ export interface SimulatedPlayer {
     injurySeverity: 'none' | 'knock' | 'minor' | 'forced';
     injuryPerformancePenalty: number;
     onPitch: boolean;
+    slotIndex: number;
 }
 
 export interface BallState {
@@ -368,6 +409,18 @@ interface FormationSlot {
     goalkeeper: boolean;
 }
 
+export interface ScheduledDecision {
+    atSec: number;
+    atHalfTime?: boolean;
+    side: TeamSide;
+    outNumber?: number;
+    inNumber?: number;
+    shout?: EngineShout | null;
+    mentalityLevel?: number;
+    press?: number;
+    tempo?: number;
+}
+
 export interface RealTimeEngineOptions {
     tickSeconds: number;
     matchLengthSeconds: number;
@@ -375,6 +428,13 @@ export interface RealTimeEngineOptions {
     awayTactics: Partial<Tactics>;
     referee: Partial<RefereeProfile>;
     random: () => number;
+    autoSubHome?: boolean;
+    autoSubAway?: boolean;
+    recordSnapshots?: boolean;
+    replayStepSeconds?: number;
+    homeAdvantage?: number;
+    initialStamina?: Record<string, number>;
+    scheduledDecisions?: ScheduledDecision[];
 }
 
 const defaultTactics: Tactics = {
@@ -384,6 +444,8 @@ const defaultTactics: Tactics = {
     width: 55,
     tempo: 50,
     mentality: 'balanced',
+    mentalityLevel: 2,
+    shout: null,
     defensiveLine: 50,
     compactness: 50,
     focus: 'balanced',
@@ -484,6 +546,41 @@ export default class RealTimeEngine {
         sourcePlayerId: string;
         offsideCandidateIds: string[];
     } | null = null;
+    private autoSubHome: boolean;
+    private autoSubAway: boolean;
+    private recordSnapshots: boolean;
+    private replayStepSeconds: number;
+    private replayStride: number;
+    private homeAdvantage: number;
+    private initialStamina: Record<string, number>;
+    private scheduledDecisions: ScheduledDecision[];
+    private appliedDecisionIndices = new Set<number>();
+    private slotPlayers: (SimulatedPlayer | null)[] = new Array(22).fill(null);
+    private slotByPlayerId = new Map<string, number>();
+    private homePlayers: SimulatedPlayer[] = [];
+    private awayPlayers: SimulatedPlayer[] = [];
+    private playerMap = new Map<string, SimulatedPlayer>();
+    private formationCache: {
+        home: { key: string; targets: Vector2[] } | null;
+        away: { key: string; targets: Vector2[] } | null;
+    } = { home: null, away: null };
+    private tickCounter = 0;
+    private replayBuffer: Float32Array;
+    private replayFrames = 0;
+    private halfEndTime: number;
+    private fullEndTime: number;
+    private possessionTicks = { home: 0, away: 0 };
+    private possessionMinHome = new Int32Array(120);
+    private possessionMinAway = new Int32Array(120);
+    private goalCelebrationRemaining = 0;
+    private pendingKickoffSide: TeamSide | null = null;
+    private lastPasserBySide: {
+        home: { player: SimulatedPlayer; time: number } | null;
+        away: { player: SimulatedPlayer; time: number } | null;
+    } = { home: null, away: null };
+    private exitedStamina: Record<string, number> = {};
+    private cachedEmptySnapshot: MatchSnapshot | null = null;
+    private teamQuality = { home: 0.65, away: 0.65 };
 
     constructor(homeTeam: Team, awayTeam: Team, options: Partial<RealTimeEngineOptions> = {}) {
         this.homeTeam = homeTeam;
@@ -491,6 +588,17 @@ export default class RealTimeEngine {
         this.tickSeconds = options.tickSeconds || 0.25;
         this.matchLengthSeconds = options.matchLengthSeconds || 90 * 60;
         this.random = options.random || Math.random;
+        this.autoSubHome = options.autoSubHome ?? true;
+        this.autoSubAway = options.autoSubAway ?? true;
+        this.recordSnapshots = options.recordSnapshots ?? true;
+        this.replayStepSeconds = options.replayStepSeconds ?? 0.5;
+        this.replayStride = Math.max(1, Math.round(this.replayStepSeconds / this.tickSeconds));
+        this.replayBuffer = new Float32Array(Math.ceil((this.matchLengthSeconds + 720) / this.replayStepSeconds) * 48);
+        this.homeAdvantage = options.homeAdvantage ?? 0.035;
+        this.initialStamina = options.initialStamina ?? {};
+        this.scheduledDecisions = [...(options.scheduledDecisions ?? [])].sort((a, b) => a.atSec - b.atSec);
+        this.halfEndTime = this.matchLengthSeconds / 2;
+        this.fullEndTime = this.matchLengthSeconds;
 
         const homeTactics = this.tacticsFromOptions(options.homeTactics);
         const awayTactics = this.tacticsFromOptions(options.awayTactics);
@@ -500,10 +608,25 @@ export default class RealTimeEngine {
         };
         const homePlayers = this.createPlayers(homeTeam, 'home', homeTactics, homeTeam.players.slice(0, 11));
         const awayPlayers = this.createPlayers(awayTeam, 'away', awayTactics, awayTeam.players.slice(0, 11));
+        this.homePlayers = homePlayers;
+        this.awayPlayers = awayPlayers;
         const players = [
             ...homePlayers,
             ...awayPlayers,
         ];
+
+        homePlayers.forEach((p, idx) => {
+            p.slotIndex = idx;
+            this.slotPlayers[idx] = p;
+            this.slotByPlayerId.set(p.id, idx);
+            this.playerMap.set(p.id, p);
+        });
+        awayPlayers.forEach((p, idx) => {
+            p.slotIndex = 11 + idx;
+            this.slotPlayers[11 + idx] = p;
+            this.slotByPlayerId.set(p.id, 11 + idx);
+            this.playerMap.set(p.id, p);
+        });
 
         this.state = {
             time: 0,
@@ -548,11 +671,68 @@ export default class RealTimeEngine {
                 away: 0,
             },
         };
+        this.teamQuality = {
+            home: this.calcTeamQuality('home'),
+            away: this.calcTeamQuality('away'),
+        };
+    }
+
+    private calcTeamQuality(side: TeamSide): number {
+        const players = side === 'home' ? this.homePlayers : this.awayPlayers;
+        if (!players.length) return 0.5;
+        let sum = 0;
+        for (let i = 0; i < players.length; i++) {
+            const a = players[i].attributes;
+            sum += (a.passing + a.decisions + a.positioning + a.vision + a.composure + a.tackling + a.finishing + a.dribbling) / 160;
+        }
+        return sum / 11;
+    }
+
+    private qualityDiff(side: TeamSide): number {
+        return this.teamQuality[side] - this.teamQuality[side === 'home' ? 'away' : 'home'];
+    }
+
+    getCompactReplay(): { step: number; frames: number; stride: number; data: Float32Array; halfSec: number; fullSec: number } {
+        return {
+            step: this.replayStepSeconds,
+            frames: this.replayFrames,
+            stride: 48,
+            data: this.replayBuffer.subarray(0, this.replayFrames * 48),
+            halfSec: this.halfEndTime,
+            fullSec: this.fullEndTime,
+        };
+    }
+
+    getPossessionSummary(): { homePct: number; byMinute: number[] } {
+        const total = this.possessionTicks.home + this.possessionTicks.away;
+        const homePct = total > 0 ? this.clamp(Math.round((this.possessionTicks.home / total) * 100), 25, 75) : 50;
+        const byMinute: number[] = [];
+        let runH = 0;
+        let runA = 0;
+        for (let m = 0; m <= 90; m++) {
+            runH += this.possessionMinHome[m];
+            runA += this.possessionMinAway[m];
+            const t = runH + runA;
+            byMinute.push(t > 0 ? this.clamp(Math.round((runH / t) * 100), 25, 75) : 50);
+        }
+        return { homePct, byMinute };
+    }
+
+    getPlayerSlot(playerId: string): number {
+        return this.slotByPlayerId.get(playerId) ?? -1;
+    }
+
+    getFinalStamina(): Record<string, number> {
+        const out: Record<string, number> = { ...this.exitedStamina };
+        for (const p of this.state.players) {
+            out[`${p.side}:${p.player.info.number}`] = p.stamina;
+        }
+        return out;
     }
 
     start(): MatchSnapshot {
         if (this.gameStarted) {
-            return this.snapshot([]);
+            return this.recordSnapshots ? this.snapshot([]) : this.emptySnapshot();
         }
 
         this.gameStarted = true;
@@ -608,12 +788,52 @@ export default class RealTimeEngine {
 
         this.baseTactics[side] = updatedTactics;
         this.state.tactics[side] = updatedTactics;
+        this.formationCache[side] = null;
         this.updateTacticalTargetPositions();
 
         const event = this.createEvent('tactical_change', player, undefined, reason);
         this.events.push(event);
 
         return event;
+    }
+
+    applyManagerDecision(
+        side: TeamSide,
+        decision: Omit<ScheduledDecision, 'atSec' | 'side'>,
+    ): RealTimeMatchEvent[] {
+        const out: RealTimeMatchEvent[] = [];
+        const changes: Partial<Tactics> = {};
+        if (decision.mentalityLevel !== undefined) {
+            changes.mentalityLevel = decision.mentalityLevel;
+            changes.mentality = decision.mentalityLevel <= 1 ? 'defensive' : decision.mentalityLevel >= 3 ? 'attacking' : 'balanced';
+        }
+        if (decision.press !== undefined) changes.press = decision.press;
+        if (decision.tempo !== undefined) changes.tempo = decision.tempo;
+        if (decision.shout !== undefined) changes.shout = decision.shout;
+
+        if (Object.keys(changes).length > 0) {
+            const updatedTactics = this.tacticsFromOptions({
+                ...this.baseTactics[side],
+                ...changes,
+            });
+            this.baseTactics[side] = updatedTactics;
+            this.state.tactics[side] = updatedTactics;
+            this.formationCache[side] = null;
+            this.updateTacticalTargetPositions();
+            const player = this.closestPlayerTo(side, this.state.ball) || undefined;
+            out.push(this.createEvent('tactical_change', player, undefined, decision.shout ?? 'manager_tactical_change'));
+        }
+
+        if (decision.outNumber !== undefined && decision.inNumber !== undefined) {
+            const outgoing = this.playersForSide(side).find((p) => p.player.info.number === decision.outNumber);
+            const replacement = this.state.bench[side].find((p) => p.player.info.number === decision.inNumber);
+            if (outgoing && replacement && this.state.substitutionsUsed[side] < maximumSubstitutions) {
+                const subEvent = this.performSubstitution(outgoing, 'manager_substitution', replacement);
+                if (subEvent) out.push(subEvent);
+            }
+        }
+
+        return out;
     }
 
     applyRoleChange(
@@ -628,6 +848,7 @@ export default class RealTimeEngine {
         }
 
         player.role = role;
+        this.formationCache[player.side] = null;
         this.updateTacticalTargetPositions();
 
         const event = this.createEvent('role_change', player, undefined, reason);
@@ -642,7 +863,7 @@ export default class RealTimeEngine {
         }
 
         if (this.state.period === 'ended') {
-            const snapshot = this.snapshot([]);
+            const snapshot = this.recordSnapshots ? this.snapshot([]) : this.emptySnapshot();
 
             return { state: this.state, events: [], snapshot };
         }
@@ -655,8 +876,11 @@ export default class RealTimeEngine {
             return this.commitSnapshot(timeEvents);
         }
 
+        const scheduledEvents = this.applyScheduledDecisions(false);
+
         if (this.state.phase !== 'open_play') {
-            return this.commitSnapshot(this.resolvePhaseAction());
+            const phaseEvents = this.resolvePhaseAction();
+            return this.commitSnapshot(scheduledEvents.length ? [...scheduledEvents, ...phaseEvents] : phaseEvents);
         }
 
         this.updateTacticalState();
@@ -664,6 +888,7 @@ export default class RealTimeEngine {
         this.decidePlayerIntents();
 
         const events = [
+            ...scheduledEvents,
             ...this.resolveBallAction(),
         ];
 
@@ -676,12 +901,99 @@ export default class RealTimeEngine {
         return this.commitSnapshot(events);
     }
 
-    private commitSnapshot(events: RealTimeMatchEvent[]): MatchSlice {
-        this.events.push(...events);
-        this.registerAddedTime(events);
+    private applyScheduledDecisions(atHalfTime: boolean): RealTimeMatchEvent[] {
+        if (!this.scheduledDecisions.length) return [];
+        const events: RealTimeMatchEvent[] = [];
+        for (let i = 0; i < this.scheduledDecisions.length; i++) {
+            if (this.appliedDecisionIndices.has(i)) continue;
+            const d = this.scheduledDecisions[i];
+            if (atHalfTime) {
+                if (!d.atHalfTime) continue;
+            } else {
+                if (d.atHalfTime) continue;
+                if (this.state.time < d.atSec) continue;
+            }
+            this.appliedDecisionIndices.add(i);
+            events.push(...this.applyManagerDecision(d.side, d));
+        }
+        return events;
+    }
 
-        const snapshot = this.snapshot(events);
-        this.snapshots.push(snapshot);
+    private recordCompactFrame(): void {
+        if (this.replayFrames * 48 >= this.replayBuffer.length) {
+            const grown = new Float32Array(this.replayBuffer.length * 2);
+            grown.set(this.replayBuffer);
+            this.replayBuffer = grown;
+        }
+        const off = this.replayFrames * 48;
+        for (let i = 0; i < 22; i++) {
+            const p = this.slotPlayers[i];
+            if (p) {
+                this.replayBuffer[off + i * 2] = p.x;
+                this.replayBuffer[off + i * 2 + 1] = p.y;
+            } else {
+                this.replayBuffer[off + i * 2] = Number.NaN;
+                this.replayBuffer[off + i * 2 + 1] = Number.NaN;
+            }
+        }
+        this.replayBuffer[off + 44] = this.state.ball.x;
+        this.replayBuffer[off + 45] = this.state.ball.y;
+        const vx = this.state.ball.velocity.x;
+        const vy = this.state.ball.velocity.y;
+        this.replayBuffer[off + 46] = vx === 0 && vy === 0 ? 0 : Math.sqrt(vx * vx + vy * vy);
+        this.replayBuffer[off + 47] = this.state.ball.owner ? this.state.ball.owner.slotIndex : -1;
+        this.replayFrames += 1;
+    }
+
+    private emptySnapshot(): MatchSnapshot {
+        return {
+            time: this.state.time,
+            period: this.state.period,
+            phase: this.state.phase,
+            addedTime: { ...this.state.addedTime },
+            score: { ...this.state.score },
+            ball: { x: this.state.ball.x, y: this.state.ball.y, velocity: { ...this.state.ball.velocity }, ownerId: null },
+            activePassTarget: null,
+            activeShot: null,
+            secondBall: null,
+            possession: this.state.possession,
+            fieldZones: [],
+            activeAttackPattern: 'none',
+            players: [],
+            events: [],
+        };
+    }
+
+    private commitSnapshot(events: RealTimeMatchEvent[]): MatchSlice {
+        if (events.length) {
+            this.events.push(...events);
+            this.registerAddedTime(events);
+        }
+
+        if (this.state.phase !== 'goal_celebration' && this.state.phase !== 'half_time' && this.state.phase !== 'full_time') {
+            const side = this.state.possession.teamSide;
+            const minBucket = this.clamp(Math.floor(this.state.time / 60), 0, 119);
+            if (side === 'home') {
+                this.possessionTicks.home += 1;
+                this.possessionMinHome[minBucket] += 1;
+            } else if (side === 'away') {
+                this.possessionTicks.away += 1;
+                this.possessionMinAway[minBucket] += 1;
+            }
+        }
+
+        if (this.tickCounter % this.replayStride === 0 || this.state.period === 'ended') {
+            this.recordCompactFrame();
+        }
+        this.tickCounter += 1;
+
+        let snapshot: MatchSnapshot;
+        if (this.recordSnapshots) {
+            snapshot = this.snapshot(events);
+            this.snapshots.push(snapshot);
+        } else {
+            snapshot = this.cachedEmptySnapshot ?? (this.cachedEmptySnapshot = this.emptySnapshot());
+        }
 
         if (this.nextPhaseAfterSnapshot) {
             this.state.phase = this.nextPhaseAfterSnapshot;
@@ -703,7 +1015,7 @@ export default class RealTimeEngine {
             }
 
             if (event.type === 'injury') {
-                return total + 35;
+                return total + 30;
             }
 
             if (event.type === 'substitution') {
@@ -711,7 +1023,7 @@ export default class RealTimeEngine {
             }
 
             if (['yellow_card', 'red_card', 'penalty'].includes(event.type)) {
-                return total + 10;
+                return total + 12;
             }
 
             return total;
@@ -722,23 +1034,28 @@ export default class RealTimeEngine {
         }
 
         if (this.state.period === 1) {
-            this.state.addedTime.firstHalf += addedSeconds;
+            this.state.addedTime.firstHalf = Math.min(240, this.state.addedTime.firstHalf + addedSeconds);
 
             return;
         }
 
-        this.state.addedTime.secondHalf += addedSeconds;
+        this.state.addedTime.secondHalf = Math.min(360, this.state.addedTime.secondHalf + addedSeconds);
     }
 
     private tacticsFromOptions(options?: Partial<Tactics>): Tactics {
         const style = options?.style || defaultTactics.style;
         const preset = tacticalStylePresets[style];
+        const mentality = options?.mentality ?? preset.mentality;
+        const mentalityLevel = options?.mentalityLevel ?? (mentality === 'defensive' ? 1 : mentality === 'attacking' ? 3 : 2);
 
         return {
             ...defaultTactics,
             ...preset,
             ...options,
             style,
+            mentality,
+            mentalityLevel: this.clamp(mentalityLevel, 0, 4),
+            shout: options?.shout ?? null,
             press: this.clamp(options?.press ?? preset.press, 0, 100),
             width: this.clamp(options?.width ?? preset.width, 0, 100),
             tempo: this.clamp(options?.tempo ?? preset.tempo, 0, 100),
@@ -887,6 +1204,9 @@ export default class RealTimeEngine {
 
         return sourcePlayers.map((player, index) => {
             const target = targets[index];
+            const initStamina = idPrefix === 'starter'
+                ? this.clamp(this.initialStamina[`${side}:${player.info.number}`] ?? 100, 35, 100)
+                : 100;
 
             return {
                 id: `${side}-${idPrefix}-${index}-${player.info.number}`,
@@ -897,7 +1217,9 @@ export default class RealTimeEngine {
                 x: target.x,
                 y: target.y,
                 target: { ...target },
-                stamina: 100,
+                stamina: initStamina,
+                baseSpeed: 3.2 + (player.attributes.pace / 20) * 2.4 + (player.attributes.acceleration / 20) * 1.2,
+                staminaFactor: this.clamp(1.3 - (player.attributes.stamina / 20) * 0.55, 0.65, 1.35) * (player.position === Position.GK ? 0.25 : 1),
                 attributes: player.attributes,
                 currentIntent: this.intent('hold_shape', { ...target }),
                 actionCooldown: 0,
@@ -910,6 +1232,7 @@ export default class RealTimeEngine {
                 injurySeverity: 'none',
                 injuryPerformancePenalty: 0,
                 onPitch: idPrefix === 'starter',
+                slotIndex: -1,
             };
         });
     }
@@ -1008,25 +1331,38 @@ export default class RealTimeEngine {
 
     private handleTimeBoundaries(): RealTimeMatchEvent[] {
         const halfTime = this.matchLengthSeconds / 2;
+        if (this.state.period === 1 && this.state.time >= halfTime && this.state.addedTime.firstHalf < 60) {
+            this.state.addedTime.firstHalf = 60;
+        }
         const halfTimeWithAdded = halfTime + this.state.addedTime.firstHalf;
+        if (this.state.period === 2 && this.state.time >= this.matchLengthSeconds + this.state.addedTime.firstHalf && this.state.addedTime.secondHalf < 120) {
+            this.state.addedTime.secondHalf = 120;
+        }
         const fullTimeWithAdded = this.matchLengthSeconds
             + this.state.addedTime.firstHalf
             + this.state.addedTime.secondHalf;
 
         if (this.state.period === 1 && this.state.time >= halfTimeWithAdded) {
+            this.halfEndTime = halfTimeWithAdded;
             this.state.time = halfTimeWithAdded;
             this.state.period = 2;
             this.state.phase = 'half_time';
+            this.formationCache.home = null;
+            this.formationCache.away = null;
+            this.lastPasserBySide = { home: null, away: null };
+            const decisionEvents = this.applyScheduledDecisions(true);
             this.resetForKickoff(this.startedSecondHalfSide());
             this.nextPhaseAfterSnapshot = 'open_play';
 
             return [
                 this.createEvent('half_time'),
+                ...decisionEvents,
                 this.createEvent('kickoff', this.state.ball.owner || undefined),
             ];
         }
 
         if (this.state.time >= fullTimeWithAdded) {
+            this.fullEndTime = fullTimeWithAdded;
             this.state.time = fullTimeWithAdded;
             this.state.period = 'ended';
             this.state.phase = 'full_time';
@@ -1077,6 +1413,19 @@ export default class RealTimeEngine {
     }
 
     private resolvePhaseAction(): RealTimeMatchEvent[] {
+        if (this.state.phase === 'goal_celebration') {
+            this.goalCelebrationRemaining = Math.max(0, this.goalCelebrationRemaining - this.tickSeconds);
+            if (this.goalCelebrationRemaining > 0) {
+                return [];
+            }
+            const side = this.pendingKickoffSide || 'away';
+            this.pendingKickoffSide = null;
+            this.resetForKickoff(side);
+            this.state.phase = 'kickoff';
+            this.nextPhaseAfterSnapshot = 'open_play';
+            return [this.createEvent('kickoff', this.state.ball.owner || undefined)];
+        }
+
         if (!this.state.restart) {
             this.nextPhaseAfterSnapshot = 'open_play';
 
@@ -1168,13 +1517,15 @@ export default class RealTimeEngine {
     private executePenalty(): RealTimeMatchEvent[] {
         const restart = this.state.restart as RestartState;
         const taker = this.state.ball.owner || this.selectRestartTaker(restart);
-        const goalkeeper = this.goalkeeperFor(this.oppositeSide(restart.teamSide));
+        const defendingSide = this.oppositeSide(restart.teamSide);
+        const goalkeeper = this.goalkeeperFor(defendingSide);
         const takerQuality = (taker.attributes.penaltyTaking + taker.attributes.composure + taker.attributes.finishing) / 60;
         const saveQuality = goalkeeper
             ? (goalkeeper.attributes.reflexes + goalkeeper.attributes.oneOnOnes + goalkeeper.attributes.handling) / 60
             : 0.45;
-        const goalChance = this.clamp(0.72 + takerQuality * 0.18 - saveQuality * 0.14, 0.58, 0.9);
+        const goalChance = this.clamp(0.73 + takerQuality * 0.16 - saveQuality * 0.14, 0.58, 0.88);
         const roll = this.random();
+        const dir = this.attackDirection(restart.teamSide);
 
         this.state.ball.velocity = { x: 0, y: 0 };
         this.state.activeBallAction = null;
@@ -1191,28 +1542,59 @@ export default class RealTimeEngine {
                 chanceQuality: goalChance,
             });
             goalEvent.replayWindow = this.replayWindowForGoal();
-            this.resetForKickoff(this.oppositeSide(restart.teamSide));
-            this.state.phase = 'kickoff';
-            this.nextPhaseAfterSnapshot = 'open_play';
-            const kickoffEvent = this.createEvent('kickoff', this.state.ball.owner || undefined);
+            this.state.ball.owner = null;
+            this.state.ball.x = dir > 0 ? pitch.length + 1.3 : -1.3;
+            this.state.ball.y = pitch.width / 2 + (this.random() - 0.5) * 4.5;
+            this.state.phase = 'goal_celebration';
+            this.nextPhaseAfterSnapshot = null;
+            this.goalCelebrationRemaining = 2.5;
+            this.pendingKickoffSide = defendingSide;
 
-            return [penaltyEvent, goalEvent, kickoffEvent];
+            return [penaltyEvent, goalEvent];
         }
 
-        if (roll < goalChance + 0.08) {
-            this.state.ball.owner = null;
+        if (roll < goalChance + 0.09) {
+            const missEvent = this.createEvent('penalty', taker, goalkeeper || undefined, 'miss', {
+                chanceQuality: goalChance,
+            });
+            this.prepareRestart('goal_kick', defendingSide, this.goalKickPosition(defendingSide), 'goal_line');
+            this.nextPhaseAfterSnapshot = null;
+            this.clearRestartAfterSnapshot = false;
 
-            return [this.createEvent('penalty', taker, goalkeeper || undefined, 'miss', {
+            return [missEvent];
+        }
+
+        if (this.random() < 0.28) {
+            this.state.ball.owner = null;
+            this.state.ball.x = this.clamp((goalkeeper?.x ?? (dir > 0 ? pitch.length - 2 : 2)) - dir * 3, 2, pitch.length - 2);
+            this.state.ball.y = this.clamp(pitch.width / 2 + (this.random() - 0.5) * 8, 6, pitch.width - 6);
+            this.state.ball.velocity = { x: -dir * 4, y: (this.random() - 0.5) * 5 };
+            this.state.secondBall = {
+                x: this.state.ball.x,
+                y: this.state.ball.y,
+                expiresAt: this.state.time + 4,
+                teamSide: restart.teamSide,
+                sourcePlayerId: taker.id,
+                source: 'rebound',
+            };
+            if (goalkeeper) this.registerTouch(goalkeeper);
+
+            return [this.createEvent('penalty', taker, goalkeeper || undefined, 'save_rebound', {
                 chanceQuality: goalChance,
             })];
         }
 
         if (goalkeeper) {
             this.state.ball.owner = goalkeeper;
+            this.state.ball.x = goalkeeper.x;
+            this.state.ball.y = goalkeeper.y;
+            goalkeeper.actionCooldown = 1;
             this.registerTouch(goalkeeper);
+        } else {
+            this.state.ball.owner = null;
         }
 
-        return [this.createEvent('penalty', taker, goalkeeper || undefined, this.random() < 0.3 ? 'save_rebound' : 'save', {
+        return [this.createEvent('penalty', taker, goalkeeper || undefined, 'save', {
             chanceQuality: goalChance,
         })];
     }
@@ -1408,34 +1790,65 @@ export default class RealTimeEngine {
     }
 
     private updateTacticalState(): void {
+        if (this.tickCounter % 4 !== 0) {
+            return;
+        }
         for (const side of ['home', 'away'] as TeamSide[]) {
             const base = this.baseTactics[side];
             const opponent = this.oppositeSide(side);
             const minute = this.state.time / 60;
             const scoreDiff = this.state.score[side] - this.state.score[opponent];
             const players = this.playersForSide(side);
-            const averageStamina = players.length
-                ? players.reduce((sum, player) => sum + player.stamina, 0) / players.length
-                : 100;
-            const redCards = players.filter((player) => player.redCard).length + (11 - players.length);
-            const injuryLoad = players.filter((player) => player.injurySeverity !== 'none').length;
-            const cardLoad = players.reduce((sum, player) => sum + player.yellowCards, 0);
+            let staminaSum = 0;
+            let redCards = 11 - players.length;
+            let injuryLoad = 0;
+            let cardLoad = 0;
+            for (let i = 0; i < players.length; i++) {
+                const p = players[i];
+                staminaSum += p.stamina;
+                if (p.redCard) redCards++;
+                if (p.injurySeverity !== 'none') injuryLoad++;
+                cardLoad += p.yellowCards;
+            }
+            const averageStamina = players.length ? staminaSum / players.length : 100;
             let press = base.press;
             let tempo = base.tempo;
             let mentality = base.mentality;
+            let mentalityLevel = base.mentalityLevel ?? 2;
+
+            if (base.shout === 'push') {
+                tempo += 8;
+                press += 6;
+                mentalityLevel = Math.min(4, mentalityLevel + 1);
+                mentality = mentalityLevel <= 1 ? 'defensive' : mentalityLevel >= 3 ? 'attacking' : 'balanced';
+            } else if (base.shout === 'hold') {
+                tempo -= 8;
+                press -= 6;
+                mentalityLevel = Math.max(0, mentalityLevel - 1);
+                mentality = mentalityLevel <= 1 ? 'defensive' : mentalityLevel >= 3 ? 'attacking' : 'balanced';
+            } else if (base.shout === 'press') {
+                press += 16;
+                tempo += 8;
+            } else if (base.shout === 'calm') {
+                tempo -= 10;
+                press -= 6;
+            }
 
             if (redCards > 0) {
                 press -= 14;
                 tempo -= 8;
                 mentality = 'defensive';
-            } else if (scoreDiff < 0 && minute >= 60) {
+                mentalityLevel = Math.min(mentalityLevel, 1);
+            } else if (scoreDiff < 0 && minute >= 62 && !base.shout) {
                 press += 10;
-                tempo += 12;
+                tempo += 10;
                 mentality = 'attacking';
-            } else if (scoreDiff > 0 && minute >= 75) {
+                mentalityLevel = Math.max(mentalityLevel, 3);
+            } else if (scoreDiff > 0 && minute >= 76 && !base.shout) {
                 press -= 8;
-                tempo -= 10;
+                tempo -= 8;
                 mentality = 'defensive';
+                mentalityLevel = Math.min(mentalityLevel, 1);
             }
 
             if (averageStamina < 58) {
@@ -1452,40 +1865,47 @@ export default class RealTimeEngine {
                 press: this.clamp(press, 0, 100),
                 tempo: this.clamp(tempo, 0, 100),
                 mentality,
+                mentalityLevel: this.clamp(mentalityLevel, 0, 4),
             };
         }
     }
 
     private updateTacticalTargetPositions(): void {
-        (['home', 'away'] as TeamSide[]).forEach((side) => {
+        if (this.tickCounter % 4 !== 0 && this.formationCache.home && this.formationCache.away) {
+            return;
+        }
+        const period = this.activePeriod();
+        const ball = this.state.ball;
+        const ownerSide = ball.owner?.side;
+        for (const side of ['home', 'away'] as TeamSide[]) {
             const tactics = this.tactics(side);
             const players = this.playersForSide(side);
-            const baseTargets = this.formationTargetsForRoles(
-                players.map((player) => player.role),
-                side,
-                tactics,
-                this.activePeriod(),
-            );
-            const hasBall = this.state.ball.owner?.side === side;
-            const ball = this.state.ball;
+            const cached = this.formationCache[side];
+            const prefix = `${period}|${tactics.formation}|${tactics.mentalityLevel ?? ''}|${tactics.mentality}|${tactics.defensiveLine}|${tactics.compactness}|${tactics.width}|`;
+            const baseTargets =
+                cached && cached.targets.length === players.length && cached.key.startsWith(prefix)
+                    ? cached.targets
+                    : this.formationTargetsForRoles(players.map((player) => player.role), side, tactics, period);
+            const hasBall = ownerSide === side;
             const direction = this.attackDirection(side);
             const possessionShift = hasBall ? 6 : -4 + (tactics.defensiveLine - 50) * 0.05;
             const ballShift = (ball.x - pitch.length / 2) * 0.12 * direction;
             const compactness = hasBall ? 0 : Math.max(0, (tactics.compactness - 50) / 100);
 
-            players.forEach((player, index) => {
+            for (let index = 0; index < players.length; index++) {
+                const player = players[index];
                 const slot = baseTargets[index];
                 const towardBall = this.distance(player, ball) < 24 ? 0.18 : 0.08;
-                const target = {
-                    x: slot.x + direction * (possessionShift + ballShift),
-                    y: slot.y
-                        + (ball.y - slot.y) * towardBall
-                        + (pitch.width / 2 - slot.y) * compactness * 0.5,
-                };
-
-                player.target = this.clampPoint(target);
-            });
-        });
+                const tx = this.clamp(slot.x + direction * (possessionShift + ballShift), 0, pitch.length);
+                const ty = this.clamp(
+                    slot.y + (ball.y - slot.y) * towardBall + (pitch.width / 2 - slot.y) * compactness * 0.5,
+                    0,
+                    pitch.width,
+                );
+                player.target.x = tx;
+                player.target.y = ty;
+            }
+        }
     }
 
     private resetPlayersToFormation(): void {
@@ -1513,38 +1933,61 @@ export default class RealTimeEngine {
     private decidePlayerIntents(): void {
         const ballOwner = this.state.ball.owner;
         const activePass = this.state.activeBallAction?.type === 'pass' ? this.state.activeBallAction : null;
+        const players = this.state.players;
+        const refreshOffBall = this.tickCounter % 3 === 0;
 
-        this.state.players.forEach((player) => {
+        let closestHome: SimulatedPlayer | null | undefined;
+        let closestAway: SimulatedPlayer | null | undefined;
+        let closestAny: SimulatedPlayer | null | undefined;
+        let basePressDef: number | undefined;
+
+        if (refreshOffBall) {
+            if (ballOwner) {
+                const oppSide = this.oppositeSide(ballOwner.side);
+                basePressDef = this.basePressDistanceForSide(oppSide, ballOwner);
+            } else if (this.state.secondBall) {
+                closestHome = this.closestPlayerTo('home', this.state.secondBall);
+                closestAway = this.closestPlayerTo('away', this.state.secondBall);
+                closestAny = this.closestPlayer(this.state.secondBall);
+            } else {
+                closestHome = this.closestPlayerTo('home', this.state.ball);
+                closestAway = this.closestPlayerTo('away', this.state.ball);
+            }
+        }
+
+        for (let i = 0; i < players.length; i++) {
+            const player = players[i];
             player.actionCooldown = Math.max(0, player.actionCooldown - this.tickSeconds);
 
             if (activePass?.targetPlayer === player) {
                 player.currentIntent = this.intentForPassReceiver(player, activePass);
-
-                return;
+                continue;
             }
 
             if (player === ballOwner) {
                 player.currentIntent = this.intentForBallOwner(player);
+                continue;
+            }
 
-                return;
+            if (!refreshOffBall && player.currentIntent.duration > 0.3) {
+                continue;
             }
 
             if (!ballOwner) {
+                const teamClosest = player.side === 'home' ? closestHome : closestAway;
                 player.currentIntent = this.state.secondBall
-                    ? this.intentForSecondBall(player)
-                    : this.intentForLooseBall(player);
-
-                return;
+                    ? this.intentForSecondBall(player, teamClosest, closestAny)
+                    : this.intentForLooseBall(player, teamClosest);
+                continue;
             }
 
             if (ballOwner.side === player.side) {
                 player.currentIntent = this.intentForTeammateInPossession(player, ballOwner);
-
-                return;
+                continue;
             }
 
-            player.currentIntent = this.intentForOutOfPossession(player, ballOwner);
-        });
+            player.currentIntent = this.intentForOutOfPossession(player, ballOwner, basePressDef);
+        }
     }
 
     private intentForPassReceiver(_player: SimulatedPlayer, action: ActiveBallAction): PlayerIntent {
@@ -1559,8 +2002,7 @@ export default class RealTimeEngine {
     private intentForBallOwner(player: SimulatedPlayer): PlayerIntent {
         const goal = this.goalCenterAgainst(player.side);
         const distanceToGoal = this.distance(player, goal);
-
-        const shootingRange = midfieldPositions.includes(player.role) ? 25 : 21;
+        const shootingRange = MIDFIELD_SET.has(player.role) || player.attributes.longShots >= 14 ? 29 : 24;
 
         if (player.actionCooldown === 0 && distanceToGoal < shootingRange && this.random() < this.shootingIntentChance(player, distanceToGoal)) {
             return this.intent('shoot', goal, {
@@ -1574,22 +2016,23 @@ export default class RealTimeEngine {
             return this.dribbleIntent(player);
         }
 
-        const passTarget = this.selectPassTarget(player);
         const tactics = this.tactics(player.side);
         const tempo = tactics.tempo / 100;
-        const passChance = 0.12 + tempo * 0.22 + this.stylePassFrequencyBonus(tactics.style);
+        const passChance = 0.14 + tempo * 0.24 + this.stylePassFrequencyBonus(tactics.style);
 
-        if (player.actionCooldown === 0 && passTarget && this.random() < passChance) {
-            return this.intent('pass', {
+        if (this.random() < passChance) {
+            const passTarget = this.selectPassTarget(player);
+            if (passTarget) {
+                return this.intent('pass', {
                     x: passTarget.x,
                     y: passTarget.y,
-                },
-                {
-                targetPlayerId: passTarget.id,
+                }, {
+                    targetPlayerId: passTarget.id,
                     duration: 1,
                     urgency: 0.7,
                     tacticalRisk: this.distance(player, passTarget) > 25 ? 0.45 : 0.25,
                 });
+            }
         }
 
         return this.dribbleIntent(player);
@@ -1609,9 +2052,12 @@ export default class RealTimeEngine {
         });
     }
 
-    private intentForLooseBall(player: SimulatedPlayer): PlayerIntent {
+    private intentForLooseBall(
+        player: SimulatedPlayer,
+        preClosestTeam?: SimulatedPlayer | null,
+    ): PlayerIntent {
         const distanceToBall = this.distance(player, this.state.ball);
-        const closest = this.closestPlayerTo(player.side, this.state.ball);
+        const closest = preClosestTeam !== undefined ? preClosestTeam : this.closestPlayerTo(player.side, this.state.ball);
 
         if (closest === player || distanceToBall < 8) {
             return this.intent('recover', {
@@ -1632,11 +2078,15 @@ export default class RealTimeEngine {
         });
     }
 
-    private intentForSecondBall(player: SimulatedPlayer): PlayerIntent {
+    private intentForSecondBall(
+        player: SimulatedPlayer,
+        preClosestTeam?: SimulatedPlayer | null,
+        preClosestAny?: SimulatedPlayer | null,
+    ): PlayerIntent {
         const secondBall = this.state.secondBall as SecondBallState;
         const distanceToBall = this.distance(player, secondBall);
-        const closestTeamPlayer = this.closestPlayerTo(player.side, secondBall);
-        const closestPlayer = this.closestPlayer(secondBall);
+        const closestTeamPlayer = preClosestTeam !== undefined ? preClosestTeam : this.closestPlayerTo(player.side, secondBall);
+        const closestPlayer = preClosestAny !== undefined ? preClosestAny : this.closestPlayer(secondBall);
         const anticipation = player.attributes.anticipation / 20;
         const aggression = player.attributes.aggression / 20;
         const canContest = distanceToBall < 14 + (anticipation + aggression) * 3;
@@ -1673,7 +2123,7 @@ export default class RealTimeEngine {
             });
         }
 
-        if (midfieldPositions.includes(player.role) && this.isWideCarrier(ballOwner) && advancedBall && distanceToBall < 30) {
+        if (MIDFIELD_SET.has(player.role) && this.isWideCarrier(ballOwner) && advancedBall && distanceToBall < 30) {
             return this.intent('underlap', this.underlapTarget(player, ballOwner), {
                 duration: 3.5,
                 urgency: 0.72,
@@ -1681,7 +2131,7 @@ export default class RealTimeEngine {
             });
         }
 
-        if (midfieldPositions.includes(player.role) && advancedBall) {
+        if (MIDFIELD_SET.has(player.role) && advancedBall) {
             return this.intent('attack_box', this.boxEntryTarget(player.side, player), {
                 duration: 3,
                 urgency: 0.72,
@@ -1689,7 +2139,7 @@ export default class RealTimeEngine {
             });
         }
 
-        if (attackPositions.includes(player.role) && distanceToBall > 12) {
+        if (ATTACK_SET.has(player.role) && distanceToBall > 12) {
             return this.intent('make_forward_run', this.forwardRunTarget(player), {
                 duration: 3,
                 urgency: 0.78,
@@ -1720,8 +2170,9 @@ export default class RealTimeEngine {
         });
     }
 
-    private intentForOutOfPossession(player: SimulatedPlayer, ballOwner: SimulatedPlayer): PlayerIntent {
-        const pressDistance = this.pressDistance(player, ballOwner);
+    private intentForOutOfPossession(player: SimulatedPlayer, ballOwner: SimulatedPlayer, basePress?: number): PlayerIntent {
+        const roleBonus = ATTACK_SET.has(player.role) ? 3 : MIDFIELD_SET.has(player.role) ? 1.5 : 0;
+        const pressDistance = basePress !== undefined ? basePress + roleBonus : this.pressDistance(player, ballOwner);
 
         if (this.distance(player, ballOwner) < pressDistance) {
             return this.intent('press', {
@@ -1734,7 +2185,7 @@ export default class RealTimeEngine {
                 });
         }
 
-        if (defencePositions.includes(player.role) && this.distance(player, ballOwner) < 22) {
+        if (DEFENCE_SET.has(player.role) && this.distance(player, ballOwner) < 22) {
             return this.intent('track_runner', this.trackRunnerTarget(player, ballOwner), {
                 duration: 2,
                 urgency: 0.68,
@@ -1742,7 +2193,7 @@ export default class RealTimeEngine {
             });
         }
 
-        if (midfieldPositions.includes(player.role)) {
+        if (MIDFIELD_SET.has(player.role)) {
             return this.intent('cover_passing_lane', this.coverLaneTarget(player, ballOwner), {
                 duration: 2.5,
                 urgency: 0.52,
@@ -1757,14 +2208,9 @@ export default class RealTimeEngine {
         });
     }
 
-    private pressDistance(player: SimulatedPlayer, ballOwner: SimulatedPlayer): number {
-        const tactics = this.tactics(player.side);
-        const defendingZones = this.fieldZonesFor(player.side, ballOwner);
-        const roleBonus = attackPositions.includes(player.role)
-            ? 3
-            : midfieldPositions.includes(player.role)
-                ? 1.5
-                : 0;
+    private basePressDistanceForSide(side: TeamSide, ballOwner: SimulatedPlayer): number {
+        const tactics = this.tactics(side);
+        const defendingZones = this.fieldZonesFor(side, ballOwner);
         const trapBonus = this.pressTrapBonus(tactics, defendingZones);
 
         return 7
@@ -1772,8 +2218,16 @@ export default class RealTimeEngine {
             + tactics.defensiveLine * 0.05
             - tactics.compactness * 0.02
             + this.stylePressDistanceModifier(tactics.style)
-            + roleBonus
             + trapBonus;
+    }
+
+    private pressDistance(player: SimulatedPlayer, ballOwner: SimulatedPlayer): number {
+        const roleBonus = ATTACK_SET.has(player.role)
+            ? 3
+            : MIDFIELD_SET.has(player.role)
+                ? 1.5
+                : 0;
+        return this.basePressDistanceForSide(player.side, ballOwner) + roleBonus;
     }
 
     private stylePressDistanceModifier(style: TacticalStyle): number {
@@ -1890,7 +2344,7 @@ export default class RealTimeEngine {
         this.state.secondBall = null;
         this.recordPassAttempt(route, target);
         targetPlayer.currentIntent = this.intentForPassReceiver(targetPlayer, this.state.activeBallAction);
-        owner.actionCooldown = 0.7 + (1 - this.tactics(owner.side).tempo / 100) * 0.8;
+        owner.actionCooldown = 0.65 + (1 - this.tactics(owner.side).tempo / 100) * 0.7;
 
         return this.createEvent('pass', owner, targetPlayer, inaccurate ? `${route}_inaccurate` : route);
     }
@@ -1902,8 +2356,7 @@ export default class RealTimeEngine {
         const quality = this.shotQuality(owner, distanceToGoal, route);
         const target = {
             x: goal.x,
-            // Touchline tuning: shots aim nearer the frame, so matches score like real football.
-            y: goal.y + (this.random() - 0.5) * pitch.goalWidth * 1.8 * (1.08 - quality),
+            y: goal.y + (this.random() - 0.5) * pitch.goalWidth * 2.15 * (1.06 - quality * 0.72),
         };
 
         this.state.possession.activeAttackPattern = this.attackPatternFromShotRoute(route);
@@ -1925,7 +2378,7 @@ export default class RealTimeEngine {
             offsideCandidateIds: this.offsideCandidateIds(owner.side, owner, undefined, owner.id),
         };
         this.state.secondBall = null;
-        owner.actionCooldown = 1.8;
+        owner.actionCooldown = 1.6;
 
         return this.createEvent('shot', owner, undefined, route, {
             chanceQuality: quality,
@@ -1933,21 +2386,50 @@ export default class RealTimeEngine {
     }
 
     private movePlayersAndBall(): void {
-        this.state.players.forEach((player) => {
-            const intentTarget = player.currentIntent.target;
-            const speed = this.playerSpeed(player);
+        const players = this.state.players;
+        const runStamina = (this.tickCounter & 3) === 0;
+        const dt = this.tickSeconds;
 
-            this.moveTowards(player, intentTarget, speed * this.tickSeconds);
-            this.updateStamina(player);
-        });
+        for (let i = 0; i < players.length; i++) {
+            const player = players[i];
+            const target = player.currentIntent.target;
+            const dx = target.x - player.x;
+            const dy = target.y - player.y;
+
+            if (dx !== 0 || dy !== 0) {
+                const stamina = player.stamina >= 100 ? 1 : player.stamina <= 55 ? 0.55 : player.stamina / 100;
+                const intentBoost = INTENSE_INTENTS.has(player.currentIntent.type) ? 1.12 : 1;
+                const speed = player.baseSpeed * stamina * intentBoost * (1 - player.injuryPerformancePenalty);
+                const maxDist = speed * dt;
+                const dSq = dx * dx + dy * dy;
+
+                if (dSq <= maxDist * maxDist) {
+                    player.x = target.x;
+                    player.y = target.y;
+                } else {
+                    const inv = maxDist / Math.sqrt(dSq);
+                    player.x += dx * inv;
+                    player.y += dy * inv;
+                }
+            }
+
+            if (runStamina) {
+                this.updateStamina(player, 4);
+            }
+        }
 
         if (this.state.ball.owner) {
             this.state.ball.x = this.state.ball.owner.x;
             this.state.ball.y = this.state.ball.owner.y;
-            this.state.ball.velocity = { x: 0, y: 0 };
+            this.state.ball.velocity.x = 0;
+            this.state.ball.velocity.y = 0;
             this.state.secondBall = null;
             this.looseBallOffsideLineage = null;
-            this.registerTouch(this.state.ball.owner);
+            if (this.state.ball.lastTouchPlayerId !== this.state.ball.owner.id || this.state.possession.teamSide !== this.state.ball.owner.side) {
+                this.registerTouch(this.state.ball.owner);
+            } else if (this.tickCounter % 4 === 0) {
+                this.recordPossessionPosition(this.state.ball.owner.side, this.state.ball);
+            }
 
             return;
         }
@@ -2020,21 +2502,24 @@ export default class RealTimeEngine {
         }
 
         const challengeEvent = this.createEvent('challenge', defender, owner, 'standing_tackle');
+        const defTactics = this.tactics(defender.side);
+        const shoutTackleMod = defTactics.shout === 'press' ? 0.02 : defTactics.shout === 'hold' ? -0.01 : 0;
+        const shoutFoulMod = defTactics.shout === 'press' ? 1.28 : defTactics.shout === 'calm' ? 0.78 : 1;
         const tackleChance = this.clamp(
-            0.04 + defender.attributes.tackling / 20 * 0.08 - owner.attributes.dribbling / 20 * 0.06 - defender.injuryPerformancePenalty * 0.04,
-            0.01,
-            0.12,
+            0.06 + defender.attributes.tackling / 20 * 0.12 - owner.attributes.dribbling / 20 * 0.06 + this.qualityDiff(defender.side) * 0.24 - defender.injuryPerformancePenalty * 0.05 + shoutTackleMod,
+            0.02,
+            0.22,
         );
         const baseFoulChance = this.clamp(
-            0.002
-            + defender.attributes.aggression / 20 * 0.008
-            + this.state.referee.strictness / 100 * 0.006
-            + defender.tackleTimingRisk * 0.005,
-            0.001,
-            0.012,
+            (0.0095
+            + defender.attributes.aggression / 20 * 0.015
+            + this.state.referee.strictness / 100 * 0.010
+            + defender.tackleTimingRisk * 0.008) * shoutFoulMod,
+            0.004,
+            0.036,
         );
         const foulChance = penaltyAreaChallenge
-            ? baseFoulChance * 0.03
+            ? baseFoulChance * 0.04
             : baseFoulChance;
         defender.actionCooldown = 0.55;
 
@@ -2120,6 +2605,15 @@ export default class RealTimeEngine {
             return [];
         }
 
+        const straightRedChance = 0.014 + (defender.aggressionRisk > 0.75 ? 0.01 : 0);
+        if (this.random() < straightRedChance) {
+            this.applyRedCard(defender);
+
+            return [
+                this.createEvent('red_card', defender, fouledPlayer, 'straight_red'),
+            ];
+        }
+
         defender.yellowCards += 1;
         const yellowCard = this.createEvent('yellow_card', defender, fouledPlayer, defender.yellowCards > 1 ? 'second_yellow' : 'reckless_tackle');
 
@@ -2154,7 +2648,8 @@ export default class RealTimeEngine {
             this.createEvent('injury', player, undefined, severity),
         ];
 
-        if (severity === 'forced') {
+        const autoSub = player.side === 'home' ? this.autoSubHome : this.autoSubAway;
+        if (severity === 'forced' && autoSub) {
             const substitution = this.canStartSubstitutionOpportunity(player.side)
                 ? this.performSubstitution(player, 'forced_injury')
                 : null;
@@ -2182,15 +2677,25 @@ export default class RealTimeEngine {
     }
 
     private applyRedCard(player: SimulatedPlayer): void {
+        this.exitedStamina[`${player.side}:${player.player.info.number}`] = player.stamina;
         player.redCard = true;
         player.onPitch = false;
         this.state.players = this.state.players.filter((candidate) => candidate !== player);
-        this.state.tactics[player.side] = {
-            ...this.state.tactics[player.side],
-            press: this.clamp(this.state.tactics[player.side].press - 12, 0, 100),
-            tempo: this.clamp(this.state.tactics[player.side].tempo - 8, 0, 100),
-            mentality: 'defensive',
-        };
+        if (player.side === 'home') {
+            this.homePlayers = this.homePlayers.filter((candidate) => candidate !== player);
+        } else {
+            this.awayPlayers = this.awayPlayers.filter((candidate) => candidate !== player);
+        }
+        this.playerMap.delete(player.id);
+        const slot = this.slotByPlayerId.get(player.id);
+        if (slot !== undefined) {
+            this.slotPlayers[slot] = null;
+        }
+        this.formationCache[player.side] = null;
+        this.teamQuality[player.side] = this.calcTeamQuality(player.side);
+        if (this.lastPasserBySide[player.side]?.player === player) {
+            this.lastPasserBySide[player.side] = null;
+        }
 
         if (this.state.ball.owner === player) {
             this.state.ball.owner = null;
@@ -2198,14 +2703,19 @@ export default class RealTimeEngine {
     }
 
     private detectSubstitutionEvents(): RealTimeMatchEvent[] {
+        if (this.state.time < 55 * 60 || this.tickCounter % 8 !== 0) {
+            return [];
+        }
+
         const events: RealTimeMatchEvent[] = [];
 
         for (const side of ['home', 'away'] as TeamSide[]) {
-            if (!this.canStartSubstitutionOpportunity(side)) {
+            const autoSub = side === 'home' ? this.autoSubHome : this.autoSubAway;
+            if (!autoSub || !this.canStartSubstitutionOpportunity(side)) {
                 continue;
             }
 
-            const eligiblePlayers = this.playersForSide(side);
+            const eligiblePlayers = this.playersForSide(side).slice();
             const substitutions: RealTimeMatchEvent[] = [];
 
             while (this.state.substitutionsUsed[side] < maximumSubstitutions && this.state.bench[side].length) {
@@ -2299,16 +2809,18 @@ export default class RealTimeEngine {
     private performSubstitution(
         outgoing: SimulatedPlayer,
         reason: string,
+        explicitReplacement?: SimulatedPlayer,
     ): RealTimeMatchEvent | null {
         const bench = this.state.bench[outgoing.side];
-        const replacement = this.selectSubstituteFor(outgoing);
+        const replacement = explicitReplacement ?? this.selectSubstituteFor(outgoing);
 
-        if (!replacement || this.state.substitutionsUsed[outgoing.side] >= maximumSubstitutions) {
+        if (!replacement || !outgoing.onPitch || outgoing.redCard || this.state.substitutionsUsed[outgoing.side] >= maximumSubstitutions) {
             return null;
         }
 
         this.state.bench[outgoing.side] = bench.filter((player) => player !== replacement);
         this.state.substitutionsUsed[outgoing.side] += 1;
+        this.exitedStamina[`${outgoing.side}:${outgoing.player.info.number}`] = outgoing.stamina;
         outgoing.onPitch = false;
         replacement.onPitch = true;
         replacement.role = outgoing.role;
@@ -2325,9 +2837,35 @@ export default class RealTimeEngine {
         const outgoingIndex = this.state.players.indexOf(outgoing);
 
         if (outgoingIndex >= 0) {
-            this.state.players.splice(outgoingIndex, 1, replacement);
+            this.state.players[outgoingIndex] = replacement;
         } else {
             this.state.players.push(replacement);
+        }
+
+        const sideList = outgoing.side === 'home' ? this.homePlayers : this.awayPlayers;
+        const sideIndex = sideList.indexOf(outgoing);
+        if (sideIndex >= 0) {
+            sideList[sideIndex] = replacement;
+        } else {
+            sideList.push(replacement);
+        }
+
+        const slot = this.slotByPlayerId.get(outgoing.id);
+        if (slot !== undefined) {
+            this.slotPlayers[slot] = replacement;
+            replacement.slotIndex = slot;
+            outgoing.slotIndex = -1;
+            this.slotByPlayerId.delete(outgoing.id);
+            this.slotByPlayerId.set(replacement.id, slot);
+        }
+
+        this.playerMap.delete(outgoing.id);
+        this.playerMap.set(replacement.id, replacement);
+        this.formationCache[outgoing.side] = null;
+        this.teamQuality[outgoing.side] = this.calcTeamQuality(outgoing.side);
+
+        if (this.lastPasserBySide[outgoing.side]?.player === outgoing) {
+            this.lastPasserBySide[outgoing.side] = null;
         }
 
         if (this.state.ball.owner === outgoing) {
@@ -2493,12 +3031,27 @@ export default class RealTimeEngine {
             return [this.createSecondBall(action, 'overhit_pass_second_ball')];
         }
 
-        const interceptor = this.playersAgainst(action.teamSide)
-            .filter((player) => this.distance(player, this.state.ball) < 1.8)
-            .sort((a, b) => this.distance(a, this.state.ball) - this.distance(b, this.state.ball))[0];
+        const opps = this.playersAgainst(action.teamSide);
+        const bx = this.state.ball.x;
+        const by = this.state.ball.y;
+        let interceptor: SimulatedPlayer | undefined;
+        let bestDistSq = 3.24;
+        for (let i = 0; i < opps.length; i++) {
+            const p = opps[i];
+            const dx = p.x - bx;
+            const dy = p.y - by;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                interceptor = p;
+            }
+        }
 
         if (interceptor && (action.inaccurate || this.random() < this.interceptionChance(interceptor, action))) {
-            if (['cross', 'cutback'].includes(action.route || '') && this.fieldZonesFor(action.teamSide, this.state.ball).includes('final_third')) {
+            if (
+                (action.route === 'cross' || action.route === 'cutback')
+                && (this.attackDirection(action.teamSide) > 0 ? bx : pitch.length - bx) >= pitch.length * 2 / 3
+            ) {
                 this.registerTouch(interceptor);
 
                 if (this.random() < 0.34) {
@@ -2554,6 +3107,7 @@ export default class RealTimeEngine {
             receiver.actionCooldown = roll < firstTouchChance * 0.82 ? 0.18 : 0.45;
             this.registerTouch(receiver);
             this.recordSuccessfulPass(action.route || 'open_play', receiver);
+            this.lastPasserBySide[receiver.side] = { player: action.from, time: this.state.time };
 
             return [this.createEvent('receive', receiver, action.from, roll < firstTouchChance * 0.82 ? 'clean_receive' : 'heavy_touch_retained')];
         }
@@ -2646,17 +3200,18 @@ export default class RealTimeEngine {
         const distanceMoved = this.distance(receiver, action.target);
 
         return this.clamp(
-            0.62
+            0.50
             + action.quality * 0.26
-            + firstTouch * 0.18
-            + composure * 0.12
-            + technique * 0.08
+            + firstTouch * 0.20
+            + composure * 0.14
+            + technique * 0.10
+            + this.qualityDiff(receiver.side) * 0.28
             - pressure * 0.14
             - receiveDifficulty * 0.12
             - passSpeed * 0.04
             - targetKindPenalty
             - distanceMoved / 100,
-            0.4,
+            0.38,
             0.96,
         );
     }
@@ -2930,34 +3485,92 @@ export default class RealTimeEngine {
             : this.state.ball.x <= 0;
 
         if (!crossedGoalLine) {
+            if (this.ballOutsidePitch() || this.ballIsSlow()) {
+                this.state.ball.velocity = { x: 0, y: 0 };
+                this.state.activeBallAction = null;
+                this.lastPasserBySide[action.teamSide] = null;
+                const missEvent = this.createEvent('miss', action.from, undefined, `${action.route || 'open_play'}_miss`, {
+                    chanceQuality: action.chanceQuality || action.quality,
+                });
+                const restartEvent = this.prepareGoalLineRestart(action.teamSide);
+                return [missEvent, restartEvent];
+            }
+
             return [];
         }
 
         const goalY = pitch.width / 2;
-        const inGoalFrame = Math.abs(this.state.ball.y - goalY) <= pitch.goalWidth / 2;
+        const distFromCenter = Math.abs(this.state.ball.y - goalY);
+        const halfGoal = pitch.goalWidth / 2;
+        const inGoalFrame = distFromCenter <= halfGoal;
+
+        if (distFromCenter >= halfGoal * 0.9 && distFromCenter <= halfGoal * 1.1 && this.random() < 0.24) {
+            this.state.ball.x = this.clamp(attackingDirection > 0 ? pitch.length - 1.2 : 1.2, 0.5, pitch.length - 0.5);
+            this.state.ball.y = this.clamp(this.state.ball.y, 4, pitch.width - 4);
+            this.state.ball.velocity = {
+                x: -attackingDirection * (4 + this.random() * 5),
+                y: (this.random() - 0.5) * 8,
+            };
+            this.state.ball.owner = null;
+            this.state.activeBallAction = null;
+            this.lastPasserBySide[action.teamSide] = null;
+            this.state.secondBall = {
+                x: this.state.ball.x,
+                y: this.state.ball.y,
+                expiresAt: this.state.time + 4,
+                teamSide: action.teamSide,
+                sourcePlayerId: action.from.id,
+                source: 'rebound',
+                offsideCandidateIds: action.offsideCandidateIds,
+            };
+
+            return [this.createEvent('woodwork', action.from, undefined, 'hit_woodwork', {
+                chanceQuality: action.chanceQuality || action.quality,
+            })];
+        }
+
         const goalkeeper = this.goalkeeperFor(this.oppositeSide(action.teamSide));
-        const goalkeeperQuality = goalkeeper ? goalkeeper.player.ratingAverage() / 20 : 0.55;
-        const saveChance = this.clamp(0.30 + goalkeeperQuality * 0.30 - action.quality * 0.30, 0.18, 0.66);
+        const gkQuality = goalkeeper
+            ? (goalkeeper.attributes.reflexes * 0.34
+                + goalkeeper.attributes.oneOnOnes * 0.24
+                + goalkeeper.attributes.handling * 0.20
+                + goalkeeper.attributes.positioning * 0.22) / 20
+            : 0.45;
+        const saveChance = this.clamp(0.57 + (gkQuality - 0.72) * 0.58 - (action.quality - 0.56) * 0.55 - this.qualityDiff(action.teamSide) * 0.20, 0.20, 0.80);
 
         if (inGoalFrame && this.random() > saveChance) {
             this.state.score[action.teamSide] += 1;
             this.state.ball.velocity = { x: 0, y: 0 };
             this.state.activeBallAction = null;
+            this.state.secondBall = null;
 
-            const goalEvent = this.createEvent('goal', action.from, undefined, `${action.route || 'open_play'}_goal`, {
+            const lastPass = this.lastPasserBySide[action.teamSide];
+            const assistPlayer = lastPass
+                && lastPass.player !== action.from
+                && lastPass.player.onPitch
+                && this.state.time - lastPass.time <= 12
+                ? lastPass.player
+                : undefined;
+            this.lastPasserBySide[action.teamSide] = null;
+
+            const goalEvent = this.createEvent('goal', action.from, assistPlayer, `${action.route || 'open_play'}_goal`, {
                 chanceQuality: action.chanceQuality || action.quality,
             });
             goalEvent.replayWindow = this.replayWindowForGoal();
-            this.resetForKickoff(this.oppositeSide(action.teamSide));
-            this.state.phase = 'kickoff';
-            this.nextPhaseAfterSnapshot = 'open_play';
-            const kickoffEvent = this.createEvent('kickoff', this.state.ball.owner || undefined);
+            this.state.ball.owner = null;
+            this.state.ball.x = attackingDirection > 0 ? pitch.length + 1.3 : -1.3;
+            this.state.ball.y = this.clamp(this.state.ball.y, goalY - 2.6, goalY + 2.6);
+            this.state.phase = 'goal_celebration';
+            this.nextPhaseAfterSnapshot = null;
+            this.goalCelebrationRemaining = 2.5;
+            this.pendingKickoffSide = this.oppositeSide(action.teamSide);
 
-            return [goalEvent, kickoffEvent];
+            return [goalEvent];
         }
 
         this.state.ball.velocity = { x: 0, y: 0 };
         this.state.activeBallAction = null;
+        this.lastPasserBySide[action.teamSide] = null;
 
         if (inGoalFrame && goalkeeper) {
             const spill = this.random() < 0.18;
@@ -3017,9 +3630,23 @@ export default class RealTimeEngine {
     }
 
     private detectShotBlock(action: ActiveBallAction): RealTimeMatchEvent | null {
-        const blocker = this.playersAgainst(action.teamSide)
-            .filter((player) => player.role !== Position.GK && this.distance(player, this.state.ball) < 1.6)
-            .sort((a, b) => this.distance(a, this.state.ball) - this.distance(b, this.state.ball))[0];
+        const defenders = this.playersAgainst(action.teamSide);
+        const ballX = this.state.ball.x;
+        const ballY = this.state.ball.y;
+        let blocker: SimulatedPlayer | null = null;
+        let bestDistSq = 1.6 * 1.6;
+
+        for (let i = 0; i < defenders.length; i++) {
+            const player = defenders[i];
+            if (player.role === Position.GK) continue;
+            const dx = player.x - ballX;
+            const dy = player.y - ballY;
+            const dSq = dx * dx + dy * dy;
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                blocker = player;
+            }
+        }
 
         if (!blocker) {
             return null;
@@ -3034,6 +3661,7 @@ export default class RealTimeEngine {
         this.state.ball.owner = null;
         this.state.ball.velocity = this.randomPoint(5, 12);
         this.state.activeBallAction = null;
+        this.lastPasserBySide[action.teamSide] = null;
         this.state.secondBall = {
             x: this.state.ball.x,
             y: this.state.ball.y,
@@ -3170,30 +3798,53 @@ export default class RealTimeEngine {
         tactics: Tactics,
         period: ActivePeriod,
     ): Vector2[] {
+        const key = `${period}|${tactics.formation}|${tactics.mentalityLevel ?? ''}|${tactics.mentality}|${tactics.defensiveLine}|${tactics.compactness}|${tactics.width}|${roles.join(',')}`;
+        const cached = this.formationCache[side];
+        if (cached && cached.key === key) {
+            return cached.targets;
+        }
+
         const slots = this.formationSlots(side, tactics, period);
-        const outfieldLineCount = Math.max(...slots.filter((slot) => !slot.goalkeeper).map((slot) => slot.lineIndex)) + 1;
-        const assignedSlotIndexes = new Set<number>();
+        let maxLineIndex = 0;
+        for (let i = 0; i < slots.length; i++) {
+            if (!slots[i].goalkeeper && slots[i].lineIndex > maxLineIndex) {
+                maxLineIndex = slots[i].lineIndex;
+            }
+        }
+        const outfieldLineCount = maxLineIndex + 1;
+        const used = new Array<boolean>(slots.length).fill(false);
+        const result: Vector2[] = new Array(roles.length);
 
-        return roles.map((role) => {
-            const preference = this.roleFormationPreference(role, outfieldLineCount);
-            const availableSlots = slots
-                .map((slot, index) => ({ slot, index }))
-                .filter(({ index }) => !assignedSlotIndexes.has(index));
-            const candidates = availableSlots.length
-                ? availableSlots
-                : slots.map((slot, index) => ({ slot, index }));
-            const selected = candidates
-                .sort((a, b) => {
-                    const aScore = this.formationSlotScore(a.slot, preference);
-                    const bScore = this.formationSlotScore(b.slot, preference);
+        for (let r = 0; r < roles.length; r++) {
+            const preference = this.roleFormationPreference(roles[r], outfieldLineCount);
+            let bestIdx = -1;
+            let bestScore = Infinity;
 
-                    return aScore - bScore;
-                })[0];
+            for (let s = 0; s < slots.length; s++) {
+                if (used[s]) continue;
+                const score = this.formationSlotScore(slots[s], preference);
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestIdx = s;
+                }
+            }
 
-            assignedSlotIndexes.add(selected.index);
+            if (bestIdx === -1) {
+                for (let s = 0; s < slots.length; s++) {
+                    const score = this.formationSlotScore(slots[s], preference);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestIdx = s;
+                    }
+                }
+            }
 
-            return { ...selected.slot.point };
-        });
+            used[bestIdx] = true;
+            result[r] = { ...slots[bestIdx].point };
+        }
+
+        this.formationCache[side] = { key, targets: result };
+        return result;
     }
 
     private formationSlotScore(
@@ -3285,7 +3936,7 @@ export default class RealTimeEngine {
                 goalkeeper: true,
             },
         ];
-        const mentalityShift = this.mentalityShift(tactics.mentality);
+        const mentalityShift = this.mentalityShift(tactics.mentalityLevel, tactics.mentality);
         const defensiveLineShift = (tactics.defensiveLine - 50) * 0.16;
         const compactnessWidth = (tactics.compactness - 50) * 0.16;
         const lineStart = 22 + mentalityShift + defensiveLineShift;
@@ -3333,64 +3984,81 @@ export default class RealTimeEngine {
     private selectPassTarget(owner: SimulatedPlayer): SimulatedPlayer | null {
         const direction = this.attackDirection(owner.side);
         const opponents = this.playersAgainst(owner.side);
-        const offsidePlayers = new Set(this.offsideCandidateIds(owner.side, owner, undefined, owner.id));
+        const offsideList = this.offsideCandidateIds(owner.side, owner, undefined, owner.id);
+        const offsidePlayers = offsideList.length > 3 ? new Set(offsideList) : null;
         const pressure = this.pressureAround(owner);
         const tactics = this.tactics(owner.side);
         const tempo = tactics.tempo / 100;
         const directness = this.tacticalDirectness(tactics);
         const maxDistance = this.maxOpenPlayPassDistance(tactics);
         const progress = (owner.x - pitch.length / 2) * direction;
-        const candidates = this.playersForSide(owner.side)
-            .filter((player) => player !== owner)
-            .map((player) => {
-                const selectionRoll = this.random();
-                const distance = this.distance(owner, player);
-                const forwardValue = (player.x - owner.x) * direction;
-                const opponentDistance = Math.min(...opponents.map((opponent) => this.distance(opponent, player)));
-                const supportLane = Math.abs(player.y - owner.y);
-                const safeSupport = forwardValue > -10 && forwardValue < 12 && distance < 24;
-                const resetOption = forwardValue < -2 && distance < 26;
-                const route = this.passRoute(owner, player);
-                const ambitiousPenalty = Math.max(0, forwardValue - 18) * (pressure > 0.25 || progress < 18 ? 0.65 : 0.18);
-                const forwardWeight = pressure > 0.45 ? -0.12 : 0.08 + tempo * 0.12 + directness * 0.1;
-                const distanceWeight = tactics.style === 'possession' ? 0.3 : 0.2 - directness * 0.04;
-                const score = forwardValue * forwardWeight
-                    + opponentDistance * 0.48
-                    - distance * distanceWeight
-                    - supportLane * 0.04
-                    - ambitiousPenalty
-                    + this.passRouteSelectionBonus(route, owner, player)
-                    + this.styleRouteSelectionBonus(tactics, route, forwardValue, distance)
-                    + (safeSupport ? 7 : 0)
-                    + (resetOption && pressure > 0.22 ? 6 : 0)
-                    + selectionRoll * 4;
+        const teammates = this.playersForSide(owner.side);
+        let bestPlayer: SimulatedPlayer | null = null;
+        let bestScore = -Infinity;
 
-                return {
-                    player,
-                    distance,
-                    score,
-                    route,
-                    eligible: !offsidePlayers.has(player.id) || selectionRoll < offsideSelectionErrorChance,
-                };
-            })
-            .filter((candidate) => candidate.eligible && candidate.distance > 5 && candidate.distance < maxDistance)
-            .sort((a, b) => b.score - a.score);
+        for (let i = 0; i < teammates.length; i++) {
+            const player = teammates[i];
+            if (player === owner) continue;
+            const selectionRoll = this.random();
+            const distance = this.distance(owner, player);
+            if (distance <= 5 || distance >= maxDistance) continue;
+            const inOffside = offsidePlayers
+                ? offsidePlayers.has(player.id)
+                : offsideList.length > 0 && offsideList.includes(player.id);
+            if (inOffside && selectionRoll >= offsideSelectionErrorChance) continue;
 
-        return candidates[0]?.player || null;
+            const forwardValue = (player.x - owner.x) * direction;
+            let bestOppSq = Infinity;
+            for (let j = 0; j < opponents.length; j++) {
+                const opp = opponents[j];
+                const dx = opp.x - player.x;
+                const dy = opp.y - player.y;
+                const dSq = dx * dx + dy * dy;
+                if (dSq < bestOppSq) bestOppSq = dSq;
+            }
+            const opponentDistance = bestOppSq < Infinity ? Math.sqrt(bestOppSq) : 40;
+            const supportLane = Math.abs(player.y - owner.y);
+            const safeSupport = forwardValue > -10 && forwardValue < 12 && distance < 24;
+            const resetOption = forwardValue < -2 && distance < 26;
+            const route = this.passRoute(owner, player, pressure);
+            const ambitiousPenalty = Math.max(0, forwardValue - 18) * (pressure > 0.25 || progress < 18 ? 0.65 : 0.18);
+            const forwardWeight = pressure > 0.45 ? -0.12 : 0.08 + tempo * 0.12 + directness * 0.1;
+            const distanceWeight = tactics.style === 'possession' ? 0.3 : 0.2 - directness * 0.04;
+            const score = forwardValue * forwardWeight
+                + opponentDistance * 0.48
+                - distance * distanceWeight
+                - supportLane * 0.04
+                - ambitiousPenalty
+                + this.passRouteSelectionBonus(route, owner, player, pressure)
+                + this.styleRouteSelectionBonus(tactics, route, forwardValue, distance)
+                + (safeSupport ? 7 : 0)
+                + (resetOption && pressure > 0.22 ? 6 : 0)
+                + selectionRoll * 4;
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestPlayer = player;
+            }
+        }
+
+        return bestPlayer;
     }
 
-    private passRouteSelectionBonus(route: string, owner: SimulatedPlayer, target: SimulatedPlayer): number {
-        const zones = this.fieldZonesFor(owner.side, owner);
-        const byline = zones.includes('byline');
-        const finalThird = zones.includes('final_third');
-        const pressure = this.pressureAround(owner);
+    private passRouteSelectionBonus(
+        route: string,
+        owner: SimulatedPlayer,
+        target: SimulatedPlayer,
+        precomputedPressure?: number,
+    ): number {
+        const dir = this.attackDirection(owner.side);
+        const ownerAtkX = dir > 0 ? owner.x : pitch.length - owner.x;
 
         if (route === 'cutback') {
-            return byline ? 18 : 10;
+            return ownerAtkX >= pitch.length - 7 ? 18 : 10;
         }
 
         if (route === 'cross') {
-            return finalThird ? 18 : 8;
+            return ownerAtkX >= pitch.length * 2 / 3 ? 18 : 8;
         }
 
         if (route === 'through_ball') {
@@ -3398,6 +4066,7 @@ export default class RealTimeEngine {
         }
 
         if (route === 'switch_of_play') {
+            const pressure = precomputedPressure ?? this.pressureAround(owner);
             return pressure < 0.3 ? 9 : 4;
         }
 
@@ -3590,22 +4259,26 @@ export default class RealTimeEngine {
         );
     }
 
-    private passRoute(owner: SimulatedPlayer, target: SimulatedPlayer): string {
+    private passRoute(owner: SimulatedPlayer, target: SimulatedPlayer, precomputedPressure?: number): string {
         const direction = this.attackDirection(owner.side);
         const forwardValue = (target.x - owner.x) * direction;
         const lateralDistance = Math.abs(target.y - owner.y);
         const ownerProgress = (owner.x - pitch.length / 2) * direction;
-        const ownerZones = this.fieldZonesFor(owner.side, owner);
-        const targetZones = this.fieldZonesFor(owner.side, target);
-        const ownerWide = this.hasWideZone(ownerZones);
-        const targetCentral = targetZones.includes('central_lane') || targetZones.includes('half_space_left') || targetZones.includes('half_space_right');
-        const pressure = this.pressureAround(owner);
+        const ownerAtkX = direction > 0 ? owner.x : pitch.length - owner.x;
+        const ownerAtkY = direction > 0 ? owner.y : pitch.width - owner.y;
+        const targetAtkX = direction > 0 ? target.x : pitch.length - target.x;
+        const targetAtkY = direction > 0 ? target.y : pitch.width - target.y;
+        const ownerWide = ownerAtkY < pitch.width * 0.2 || ownerAtkY > pitch.width * 0.8;
+        const ownerByline = ownerAtkX >= pitch.length - 7;
+        const targetCentral = targetAtkY >= pitch.width * 0.2 && targetAtkY <= pitch.width * 0.8;
+        const targetBox = targetAtkX >= pitch.length - 18 && Math.abs(targetAtkY - pitch.width / 2) <= 22;
+        const pressure = precomputedPressure ?? this.pressureAround(owner);
 
         if (lateralDistance > 30 && Math.abs(forwardValue) < 12 && pressure < 0.45) {
             return 'switch_of_play';
         }
 
-        if (ownerZones.includes('byline') && targetCentral && forwardValue < 8) {
+        if (ownerByline && targetCentral && forwardValue < 8) {
             return 'cutback';
         }
 
@@ -3621,7 +4294,7 @@ export default class RealTimeEngine {
             return 'underlap_pass';
         }
 
-        if (ownerWide && targetZones.includes('box') && ownerProgress > 24) {
+        if (ownerWide && targetBox && ownerProgress > 24) {
             return 'cross';
         }
 
@@ -3941,11 +4614,11 @@ export default class RealTimeEngine {
     }
 
     private isWideDefender(player: SimulatedPlayer): boolean {
-        return [Position.LB, Position.RB, Position.LWB, Position.RWB].includes(player.role);
+        return WIDE_DEFENDER_SET.has(player.role);
     }
 
     private isWideAttacker(player: SimulatedPlayer): boolean {
-        return [Position.LM, Position.RM, Position.LW, Position.RW, Position.LF, Position.RF].includes(player.role);
+        return WIDE_ATTACKER_SET.has(player.role);
     }
 
     private isWideCarrier(player: SimulatedPlayer): boolean {
@@ -3973,31 +4646,43 @@ export default class RealTimeEngine {
         const pressure = this.pressureAround(player);
         const goal = this.goalCenterAgainst(player.side);
         const anglePenalty = this.clamp(Math.abs(player.y - goal.y) / (pitch.width / 2), 0, 1);
-        const supportOptions = this.playersForSide(player.side)
-            .filter((candidate) => candidate !== player && this.distance(candidate, player) < 18)
-            .length;
+        const teammates = this.playersForSide(player.side);
+        let supportOptions = 0;
+        for (let i = 0; i < teammates.length; i++) {
+            const candidate = teammates[i];
+            if (candidate !== player && this.distance(candidate, player) < 18) {
+                supportOptions += 1;
+            }
+        }
         const distanceChance = distanceToGoal < 12
-            ? 0.026
+            ? 0.044
             : distanceToGoal < 18
-                ? 0.013
+                ? 0.025
                 : distanceToGoal < 24
-                    ? 0.005
-                    : 0.001;
-        const longShotBoost = distanceToGoal > 24 ? longShots * 0.0012 : 0;
-        const mentalityBoost = this.tactics(player.side).mentality === 'attacking' ? 0.002 : this.tactics(player.side).mentality === 'defensive' ? -0.003 : 0;
+                    ? 0.011
+                    : 0.0028;
+        const longShotBoost = distanceToGoal > 22 ? longShots * 0.0035 : 0;
+        const tactics = this.tactics(player.side);
+        const mentalityLevel = tactics.mentalityLevel ?? (tactics.mentality === 'attacking' ? 3 : tactics.mentality === 'defensive' ? 1 : 2);
+        const mentalityBoost = (mentalityLevel - 2) * 0.0025;
+        const shoutBoost = tactics.shout === 'push' ? 0.0035 : tactics.shout === 'hold' ? -0.0025 : 0;
+        const homeBoost = player.side === 'home' ? this.homeAdvantage * 0.075 : -this.homeAdvantage * 0.03;
         const supportPatience = supportOptions >= 2 && distanceToGoal > 12 ? 0.009 : 0;
+        const qMul = this.clamp(1 + this.qualityDiff(player.side) * 1.25, 0.62, 1.45);
 
         return this.clamp(
-            distanceChance
-            + finishing * 0.006
-            + composure * 0.004
+            (distanceChance
+            + (finishing - 0.60) * 0.024
+            + (composure - 0.60) * 0.012
             + longShotBoost
             + mentalityBoost
+            + shoutBoost
+            + homeBoost
             - pressure * 0.016
             - anglePenalty * 0.018
-            - supportPatience,
-            0.003,
-            distanceToGoal > 24 ? 0.004 : 0.045,
+            - supportPatience) * qMul,
+            0.0035,
+            distanceToGoal > 24 ? 0.012 : 0.088,
         );
     }
 
@@ -4029,17 +4714,23 @@ export default class RealTimeEngine {
             : ['direct', 'counter'].includes(tactics.style) && passDistance > 24
                 ? -0.08
                 : 0;
+        const calmBonus = tactics.shout === 'calm' ? 0.035 : tactics.shout === 'press' ? -0.015 : 0;
+        const homeBonus = player.side === 'home' ? this.homeAdvantage * 0.32 : 0;
+        const qDiff = this.qualityDiff(player.side);
 
         return this.clamp(
-            0.66
-            + passing * 0.16
-            + technique * 0.11
-            + decisions * 0.1
+            0.76
+            + (passing - 0.65) * 0.34
+            + (technique - 0.65) * 0.22
+            + (decisions - 0.65) * 0.18
+            + qDiff * 0.38
             + styleModifier
-            - pressure * 0.12
+            + calmBonus
+            + homeBonus
+            - pressure * 0.13
             - distancePenalty
             - player.injuryPerformancePenalty * 0.16,
-            0.46,
+            0.36,
             0.96,
         );
     }
@@ -4054,22 +4745,26 @@ export default class RealTimeEngine {
         const goalkeeper = this.goalkeeperFor(this.oppositeSide(player.side));
         const anglePenalty = this.clamp(Math.abs(player.y - goal.y) / (pitch.width / 2), 0, 1) * 0.18;
         const distancePenalty = distanceToGoal / 62;
-        const rangeSkill = distanceToGoal > 24 ? longShots * 0.12 : finishing * 0.08;
+        const rangeSkill = distanceToGoal > 24 ? (longShots - 0.62) * 0.25 : (finishing - 0.62) * 0.18;
         const goalkeeperPosition = goalkeeper
             ? this.clamp(this.distance(goalkeeper, goal) / 18, 0, 1) * 0.04
             : 0.02;
         const routeBoost = this.shotRouteQualityBoost(route);
         const defensiveModifier = this.defensiveShotQualityModifier(player.side, player, route);
+        const homeBonus = player.side === 'home' ? this.homeAdvantage * 0.35 : 0;
+        const qDiff = this.qualityDiff(player.side);
 
         return this.clamp(
-            0.32
-            + finishing * 0.17
+            0.58
+            + (finishing - 0.62) * 0.38
             + rangeSkill
-            + technique * 0.14
-            + composure * 0.13
+            + (technique - 0.62) * 0.25
+            + (composure - 0.62) * 0.22
+            + qDiff * 0.36
             + routeBoost
             + defensiveModifier
             + goalkeeperPosition
+            + homeBonus
             - pressure * 0.18
             - distancePenalty
             - anglePenalty
@@ -4149,26 +4844,29 @@ export default class RealTimeEngine {
 
     private defensiveSystemPressure(player: SimulatedPlayer): number {
         const defendingTactics = this.tactics(this.oppositeSide(player.side));
-        const zones = this.fieldZonesFor(player.side, player);
+        const dir = this.attackDirection(player.side);
+        const attackingX = dir > 0 ? player.x : pitch.length - player.x;
+        const attackingY = dir > 0 ? player.y : pitch.width - player.y;
+        const inFinalThird = attackingX >= pitch.length * 2 / 3;
         let pressure = 0;
 
-        if (zones.includes('final_third')) {
+        if (inFinalThird) {
             pressure += Math.max(0, defendingTactics.compactness - 50) / 100 * 0.1;
         }
 
-        if (zones.includes('box')) {
+        if (attackingX >= pitch.length - 18 && Math.abs(attackingY - pitch.width / 2) <= 22) {
             pressure += Math.max(0, 50 - defendingTactics.defensiveLine) / 100 * 0.08;
         }
 
-        if (defendingTactics.style === 'low_block' && zones.includes('final_third')) {
+        if (defendingTactics.style === 'low_block' && inFinalThird) {
             pressure += 0.06;
         }
 
-        if (defendingTactics.focus === 'wide' && this.hasWideZone(zones)) {
+        if (defendingTactics.focus === 'wide' && (attackingY < pitch.width * 0.2 || attackingY > pitch.width * 0.8)) {
             pressure += 0.04;
         }
 
-        if (defendingTactics.focus === 'central' && zones.includes('central_lane')) {
+        if (defendingTactics.focus === 'central' && attackingY >= pitch.width * 0.4 && attackingY <= pitch.width * 0.6) {
             pressure += 0.04;
         }
 
@@ -4184,32 +4882,34 @@ export default class RealTimeEngine {
     }
 
     private playerSpeed(player: SimulatedPlayer): number {
-        const pace = player.attributes.pace / 20;
-        const acceleration = player.attributes.acceleration / 20;
-        const stamina = this.clamp(player.stamina / 100, 0.55, 1);
-        const intenseIntents: PlayerIntentType[] = ['press', 'recover', 'attack_second_ball', 'receive_pass', 'dribble', 'overlap', 'attack_box', 'make_forward_run', 'track_runner'];
-        const intentBoost = intenseIntents.includes(player.currentIntent.type) ? 1.12 : 1;
+        const stamina = player.stamina >= 100 ? 1 : player.stamina <= 55 ? 0.55 : player.stamina / 100;
+        const intentBoost = INTENSE_INTENTS.has(player.currentIntent.type) ? 1.12 : 1;
         const injuryMultiplier = 1 - player.injuryPerformancePenalty;
 
-        return (3.2 + pace * 2.4 + acceleration * 1.2) * stamina * intentBoost * injuryMultiplier;
+        return player.baseSpeed * stamina * intentBoost * injuryMultiplier;
     }
 
-    private updateStamina(player: SimulatedPlayer): void {
-        const intenseIntents: PlayerIntentType[] = ['press', 'recover', 'attack_second_ball', 'receive_pass', 'dribble', 'overlap', 'attack_box', 'make_forward_run', 'track_runner'];
+    private updateStamina(player: SimulatedPlayer, tickSteps = 1): void {
         const tactics = this.tactics(player.side);
-        const intenseDrain = intenseIntents.includes(player.currentIntent.type) ? 0.01 : 0.004;
-        const pressDrain = player.currentIntent.type === 'press' ? tactics.press / 100 * 0.008 : 0;
-        const tempoDrain = intenseIntents.includes(player.currentIntent.type) ? tactics.tempo / 100 * 0.003 : 0;
+        const intense = INTENSE_INTENTS.has(player.currentIntent.type);
+        const intenseDrain = intense ? 0.011 : 0.004;
+        const pressDrain = player.currentIntent.type === 'press' ? tactics.press / 100 * 0.0085 : 0;
+        const tempoDrain = intense ? tactics.tempo / 100 * 0.0035 : 0;
         const styleDrain = tactics.style === 'high_press' && player.currentIntent.type === 'press' ? 0.004 : 0;
-        const extraDrain = intenseDrain + pressDrain + tempoDrain + styleDrain;
+        const shoutDrain = tactics.shout === 'press' ? 0.004 : tactics.shout === 'calm' ? -0.002 : 0;
+        const extraDrain = Math.max(0, intenseDrain + pressDrain + tempoDrain + styleDrain + shoutDrain);
 
-        player.stamina = this.clamp(player.stamina - (0.005 + extraDrain) * this.tickSeconds, 35, 100);
+        player.stamina = this.clamp(
+            player.stamina - (0.005 + extraDrain) * player.staminaFactor * this.tickSeconds * tickSteps,
+            20,
+            100,
+        );
     }
 
     private velocityTowards(from: Vector2, to: Vector2, speed: number): Vector2 {
         const dx = to.x - from.x;
         const dy = to.y - from.y;
-        const distance = Math.hypot(dx, dy) || 1;
+        const distance = Math.sqrt(dx * dx + dy * dy) || 1;
 
         return {
             x: dx / distance * speed,
@@ -4217,47 +4917,32 @@ export default class RealTimeEngine {
         };
     }
 
-    private moveTowards(player: SimulatedPlayer, target: Vector2, maxDistance: number): void {
-        const dx = target.x - player.x;
-        const dy = target.y - player.y;
-        const distance = Math.hypot(dx, dy);
-
-        if (distance <= maxDistance || distance === 0) {
-            player.x = target.x;
-            player.y = target.y;
-
-            return;
-        }
-
-        player.x += dx / distance * maxDistance;
-        player.y += dy / distance * maxDistance;
-    }
-
     private pointTowards(from: Vector2, to: Vector2, maxDistance: number): Vector2 {
         const dx = to.x - from.x;
         const dy = to.y - from.y;
-        const distance = Math.hypot(dx, dy);
+        const dSq = dx * dx + dy * dy;
 
-        if (distance <= maxDistance || distance === 0) {
+        if (dSq <= maxDistance * maxDistance || dSq === 0) {
             return { x: to.x, y: to.y };
         }
 
+        const inv = maxDistance / Math.sqrt(dSq);
         return {
-            x: from.x + dx / distance * maxDistance,
-            y: from.y + dy / distance * maxDistance,
+            x: from.x + dx * inv,
+            y: from.y + dy * inv,
         };
     }
 
     private playerById(id: string): SimulatedPlayer | undefined {
-        return this.state.players.find((player) => player.id === id);
+        return this.playerMap.get(id);
     }
 
     private playersForSide(side: TeamSide): SimulatedPlayer[] {
-        return this.state.players.filter((player) => player.side === side);
+        return side === 'home' ? this.homePlayers : this.awayPlayers;
     }
 
     private playersAgainst(side: TeamSide): SimulatedPlayer[] {
-        return this.state.players.filter((player) => player.side !== side);
+        return side === 'home' ? this.awayPlayers : this.homePlayers;
     }
 
     private offsideCandidateIds(
@@ -4266,54 +4951,103 @@ export default class RealTimeEngine {
         restartType?: RestartState['phase'],
         sourcePlayerId?: string,
     ): string[] {
-        if (restartType && ['goal_kick', 'throw_in', 'corner'].includes(restartType)) {
+        if (restartType === 'goal_kick' || restartType === 'throw_in' || restartType === 'corner') {
             return [];
         }
 
         const direction = this.attackDirection(side);
-        const opponentProgress = this.playersAgainst(side)
-            .map((player) => player.x * direction)
-            .sort((a, b) => b - a);
-        const secondLastOpponent = opponentProgress[1];
-
-        if (secondLastOpponent === undefined) {
+        const opps = this.playersAgainst(side);
+        if (opps.length < 2) {
             return [];
         }
 
+        let top1 = -Infinity;
+        let top2 = -Infinity;
+        for (let i = 0; i < opps.length; i++) {
+            const p = opps[i].x * direction;
+            if (p >= top1) {
+                top2 = top1;
+                top1 = p;
+            } else if (p > top2) {
+                top2 = p;
+            }
+        }
+
         const ballProgress = ballPosition.x * direction;
+        const halfLen = pitch.length / 2;
+        const team = this.playersForSide(side);
+        const out: string[] = [];
 
-        return this.playersForSide(side)
-            .filter((player) => {
-                if (player.id === sourcePlayerId) {
-                    return false;
-                }
+        for (let i = 0; i < team.length; i++) {
+            const player = team[i];
+            if (player.id === sourcePlayerId) continue;
+            const playerProgress = player.x * direction;
+            if ((player.x - halfLen) * direction > 0 && playerProgress > ballProgress && playerProgress > top2) {
+                out.push(player.id);
+            }
+        }
 
-                const playerProgress = player.x * direction;
-                const inOpponentsHalf = (player.x - pitch.length / 2) * direction > 0;
-
-                return inOpponentsHalf
-                    && playerProgress > ballProgress
-                    && playerProgress > secondLastOpponent;
-            })
-            .map((player) => player.id);
+        return out;
     }
 
     private closestPlayerTo(side: TeamSide, point: Vector2): SimulatedPlayer | null {
-        return this.playersForSide(side)
-            .slice()
-            .sort((a, b) => this.distance(a, point) - this.distance(b, point))[0] || null;
+        const players = this.playersForSide(side);
+        let best: SimulatedPlayer | null = null;
+        let bestDistSq = Infinity;
+
+        for (let i = 0; i < players.length; i++) {
+            const candidate = players[i];
+            const dx = candidate.x - point.x;
+            const dy = candidate.y - point.y;
+            const dSq = dx * dx + dy * dy;
+
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                best = candidate;
+            }
+        }
+
+        return best;
     }
 
     private closestPlayer(point: Vector2): SimulatedPlayer | null {
-        return this.state.players
-            .slice()
-            .sort((a, b) => this.distance(a, point) - this.distance(b, point))[0] || null;
+        const players = this.state.players;
+        let best: SimulatedPlayer | null = null;
+        let bestDistSq = Infinity;
+
+        for (let i = 0; i < players.length; i++) {
+            const candidate = players[i];
+            const dx = candidate.x - point.x;
+            const dy = candidate.y - point.y;
+            const dSq = dx * dx + dy * dy;
+
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                best = candidate;
+            }
+        }
+
+        return best;
     }
 
     private nearestOpponent(side: TeamSide, point: Vector2): SimulatedPlayer | null {
-        return this.playersAgainst(side)
-            .slice()
-            .sort((a, b) => this.distance(a, point) - this.distance(b, point))[0] || null;
+        const opponents = this.playersAgainst(side);
+        let best: SimulatedPlayer | null = null;
+        let bestDistSq = Infinity;
+
+        for (let i = 0; i < opponents.length; i++) {
+            const candidate = opponents[i];
+            const dx = candidate.x - point.x;
+            const dy = candidate.y - point.y;
+            const dSq = dx * dx + dy * dy;
+
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                best = candidate;
+            }
+        }
+
+        return best;
     }
 
     private goalkeeperFor(side: TeamSide): SimulatedPlayer | null {
@@ -4329,7 +5063,9 @@ export default class RealTimeEngine {
     }
 
     private attackDirection(side: TeamSide): 1 | -1 {
-        return this.attackDirectionForPeriod(side, this.activePeriod());
+        return this.state?.period === 1
+            ? (side === 'home' ? 1 : -1)
+            : (side === 'home' ? -1 : 1);
     }
 
     private attackDirectionForPeriod(side: TeamSide, period: ActivePeriod): 1 | -1 {
@@ -4430,20 +5166,7 @@ export default class RealTimeEngine {
     }
 
     private routeLedAttackPattern(pattern: AttackPattern): boolean {
-        return [
-            'switch_of_play',
-            'overlap',
-            'underlap',
-            'through_ball',
-            'cross',
-            'cutback',
-            'late_run',
-            'rebound',
-            'second_ball',
-            'set_piece',
-            'central_combination',
-            'defensive_transition',
-        ].includes(pattern);
+        return ROUTE_LED_PATTERNS.has(pattern);
     }
 
     private attackPatternFromZones(zones: FieldZone[]): AttackPattern {
@@ -4535,7 +5258,11 @@ export default class RealTimeEngine {
         };
     }
 
-    private mentalityShift(mentality: Mentality): number {
+    private mentalityShift(mentalityLevel: number | undefined, mentality: Mentality): number {
+        if (mentalityLevel !== undefined) {
+            return (mentalityLevel - 2) * 5;
+        }
+
         if (mentality === 'attacking') {
             return 6;
         }
@@ -4558,7 +5285,9 @@ export default class RealTimeEngine {
     }
 
     private ballIsSlow(): boolean {
-        return Math.hypot(this.state.ball.velocity.x, this.state.ball.velocity.y) < 2.5;
+        const vx = this.state.ball.velocity.x;
+        const vy = this.state.ball.velocity.y;
+        return vx * vx + vy * vy < 6.25;
     }
 
     private ballOutsidePitch(): boolean {
@@ -4569,26 +5298,27 @@ export default class RealTimeEngine {
     }
 
     private distance(a: Vector2, b: Vector2): number {
-        return Math.hypot(a.x - b.x, a.y - b.y);
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        return Math.sqrt(dx * dx + dy * dy);
     }
 
     private distanceToSegment(point: Vector2, start: Vector2, end: Vector2): number {
-        const segmentLengthSquared = (end.x - start.x) ** 2 + (end.y - start.y) ** 2;
+        const ex = end.x - start.x;
+        const ey = end.y - start.y;
+        const segmentLengthSquared = ex * ex + ey * ey;
 
         if (segmentLengthSquared === 0) {
-            return this.distance(point, start);
+            const dx0 = point.x - start.x;
+            const dy0 = point.y - start.y;
+            return Math.sqrt(dx0 * dx0 + dy0 * dy0);
         }
 
-        const progress = this.clamp(
-            ((point.x - start.x) * (end.x - start.x) + (point.y - start.y) * (end.y - start.y)) / segmentLengthSquared,
-            0,
-            1,
-        );
-
-        return this.distance(point, {
-            x: start.x + (end.x - start.x) * progress,
-            y: start.y + (end.y - start.y) * progress,
-        });
+        const rawP = ((point.x - start.x) * ex + (point.y - start.y) * ey) / segmentLengthSquared;
+        const progress = rawP < 0 ? 0 : rawP > 1 ? 1 : rawP;
+        const dx = point.x - (start.x + ex * progress);
+        const dy = point.y - (start.y + ey * progress);
+        return Math.sqrt(dx * dx + dy * dy);
     }
 
     private clampPoint(point: Vector2): Vector2 {

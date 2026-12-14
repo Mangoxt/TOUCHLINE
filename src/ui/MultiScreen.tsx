@@ -4,7 +4,7 @@ import { useGame } from "../game/store";
 import { playSecondHalf, simulateMatch } from "../game/match";
 import { autoLineup, sortTable } from "../game/core";
 import { FORMATIONS, MENTALITIES, formationById } from "../game/formations";
-import type { Career, GPlayer, TableRow, Tactics } from "../types";
+import type { Career, GPlayer, MatchDecision, MatchShout, TableRow, Tactics } from "../types";
 import { Icon } from "./icons";
 import Shell from "./Shell";
 import Home from "./Home";
@@ -23,7 +23,7 @@ type Player = { peer: string; manager: string; clubId: string; host?: boolean };
 type WeekResult = { home: string; away: string; hg: number; ag: number };
 /** A player's own club as he sees it: squad, tactics and formation. */
 type ClubState = { clubId: string; tactics: Tactics; players: GPlayer[] };
-type HalfPlan = { outId?: string | null; inId?: string | null; shout?: "push" | "calm" | "hold" | null };
+type HalfPlan = { outId?: string | null; inId?: string | null; shout?: MatchShout | null; mentality?: number; pressing?: number; tempo?: number };
 
 /** A paused multiplayer league, kept in the browser. */
 type SavedSession = {
@@ -74,7 +74,7 @@ type Msg =
   | { type: "club"; clubId: string; manager: string }
   | { type: "roster"; players: Player[]; leagueId: string }
   | { type: "start"; round: number }
-  | { type: "result"; fixtureId: string; hg: number; ag: number; goals: GoalNote[]; state?: ClubState; half?: HalfPlan }
+  | { type: "result"; fixtureId: string; hg: number; ag: number; goals: GoalNote[]; state?: ClubState; half?: HalfPlan; decisions?: MatchDecision[] }
   | { type: "week"; round: number; results: WeekResult[]; table: Record<string, TableRow> }
   | { type: "ready"; fixtureId: string; clubId: string; tactics: { formation: string; mentality: number } | null; state?: ClubState }
   | { type: "match"; fixtureId: string; hg: number; ag: number; goals: GoalNote[] }
@@ -175,6 +175,8 @@ export default function MultiScreen() {
   /** Fixture the player is watching now, reported to the room when the match ends. */
   const watchFxRef = useRef<string | null>(null);
   const lastLiveRef = useRef<ReturnType<typeof useGame.getState>["live"]>(null);
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
 
   useEffect(() => {
     return () => {
@@ -284,7 +286,7 @@ export default function MultiScreen() {
           sendToAll({ type: "roster", players: playersRef.current, leagueId: leagueRef.current });
           // Do not leave his match unplayed forever.
           const fx = fixtureFor(leagueRef.current, roundRef.current, left.clubId);
-          if (fx && phase !== "lobby") {
+          if (fx && phaseRef.current !== "lobby") {
             simulateLeftover(fx);
             maybeFinalize();
           }
@@ -340,7 +342,7 @@ export default function MultiScreen() {
 
   const fillRows = (lid: string): Record<string, TableRow> => {
     const r: Record<string, TableRow> = {};
-    const lg = career?.leagues[lid];
+    const lg = now()?.leagues[lid];
     if (lg) for (const id of lg.clubIds) r[id] = emptyRow(id);
     return r;
   };
@@ -497,8 +499,7 @@ export default function MultiScreen() {
 
   const goalNotes = (res: { events: { type: string; text: string; min: number; side: 0 | 1 }[] }) =>
     res.events
-      .filter((e) => e.type === "goal" || e.type === "penalty")
-      .filter((e) => !/kaçtı|kurtardı|auta|direğe/.test(e.text))
+      .filter((e) => e.type === "goal")
       .map((e) => ({ min: e.min, side: e.side, text: e.text }));
 
   useEffect(() => {
@@ -517,10 +518,11 @@ export default function MultiScreen() {
     resultsRef.current.set(fixtureId, note);
     setMyResult(note);
     if (roleRef.current === "join") {
-      // The host checks the score with the same squad and the same break plan.
+      // The host checks the score with the same squad and the same live/half decisions.
       const state = preHalfRef.current ?? undefined;
       const half = useGame.getState().mpHalfGuest ?? undefined;
-      send({ type: "result", ...note, state, half });
+      const decisions = useGame.getState().mpDecisions;
+      send({ type: "result", ...note, state, half, decisions });
       setStatus("Sonucun gönderildi. Diğer oyuncular bekleniyor…");
     } else {
       const fx = now()?.fixtures.find((f) => f.id === fixtureId);
@@ -586,7 +588,7 @@ export default function MultiScreen() {
     watchFxRef.current = fixtureId;
     lastLiveRef.current = res;
     setWaitingHost(true);
-    useGame.setState({ live: res, liveFixture: fx, screen: "match" });
+    useGame.setState({ live: res, liveFixture: fx, screen: "match", mpDecisions: [] });
   };
 
   const maybeFinalize = () => {
@@ -663,8 +665,15 @@ export default function MultiScreen() {
         const clone = structuredClone(c);
         clone.clubId = msg.state.clubId;
         applyClubState(clone, msg.state);
-        let check = simulateMatch(clone, fx, { detailed: true });
-        if (msg.half) check = playSecondHalf(clone, check, fx, msg.half, msg.state.clubId);
+        let check = simulateMatch(clone, fx, {
+          detailed: true,
+          decisions: msg.decisions,
+          autoSubHome: fx.home !== msg.state.clubId,
+          autoSubAway: fx.away !== msg.state.clubId,
+        });
+        if (msg.half && !msg.decisions?.some((d) => d.atHalfTime)) {
+          check = playSecondHalf(clone, check, fx, msg.half, msg.state.clubId);
+        }
         if (check.hg !== msg.hg || check.ag !== msg.ag) {
           note = { fixtureId: msg.fixtureId, hg: check.hg, ag: check.ag, goals: goalNotes(check) };
           sendToAll({ type: "match", ...note });
@@ -867,7 +876,7 @@ export default function MultiScreen() {
     lastLiveRef.current = res;
     preHalfRef.current = myClubState();
     setStatus("");
-    useGame.setState({ live: res, liveFixture: fx, screen: "match", mpHalfGuest: null });
+    useGame.setState({ live: res, liveFixture: fx, screen: "match", mpHalfGuest: null, mpDecisions: [] });
   };
 
   const patchTactics = (patch: Partial<Tactics>) => {

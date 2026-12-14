@@ -238,8 +238,45 @@ export interface PendingIncident {
   min?: number;
 }
 
+export type MatchShout = "push" | "calm" | "hold" | "press";
+
+export interface MatchDecision {
+  atSec: number;
+  atHalfTime?: boolean;
+  side?: 0 | 1;
+  outId?: string | null;
+  inId?: string | null;
+  shout?: MatchShout | null;
+  mentality?: number;
+  pressing?: number;
+  tempo?: number;
+}
+
+export interface MatchShot {
+  min: number;
+  sec: number;
+  side: 0 | 1;
+  x: number;
+  y: number;
+  xg: number;
+  outcome: "goal" | "save" | "woodwork" | "miss" | "blocked";
+  playerId?: string;
+  playerName: string;
+}
+
+export interface MatchSub {
+  min: number;
+  sec: number;
+  side: 0 | 1;
+  slot: number;
+  outId: string;
+  inId: string;
+}
+
 export interface MatchEvent {
   min: number;
+  sec?: number;
+  added?: number;
   type:
     | "kickoff"
     | "half"
@@ -258,7 +295,13 @@ export interface MatchEvent {
     | "penalty";
   side: 0 | 1;
   playerId?: string;
+  assistId?: string;
+  secondaryPlayerId?: string;
   red?: boolean;
+  xg?: number;
+  slot?: number;
+  injuryWeeks?: number;
+  outcome?: string;
   text: string;
   score: [number, number];
 }
@@ -275,14 +318,18 @@ export interface TeamMatchStats {
   offsides?: number;
 }
 
-/** Packed positions of one half of a match, for the pitch view.
- * Each frame holds 22 players (home first), then the ball: 47 floats. */
+/** Packed positions of a match, for the pitch view.
+ * Each frame holds 22 players (home first), then ball x/y/speed (47 floats)
+ * and optional ball owner slot -1..21 (48 floats when stride === 48). */
 export interface PitchReplay {
   /** Match second of the first frame: 0 or 2700. */
   start: number;
   /** Seconds of match time between two frames. */
   step: number;
   frames: number;
+  stride?: number;
+  halfSec?: number;
+  fullSec?: number;
   data: Float32Array;
 }
 
@@ -294,18 +341,28 @@ export interface MatchResult {
   ag: number;
   events: MatchEvent[];
   stats: [TeamMatchStats, TeamMatchStats];
-  scorers: { playerId: string; side: 0 | 1; min: number }[];
-  /** Live match ratings, 5.0 to 9.7, one for each starting player. */
+  scorers: { playerId: string; assistId?: string; side: 0 | 1; min: number; sec?: number; penalty?: boolean }[];
+  /** Live match ratings, 5.0 to 9.9, one for each participating player. */
   ratings: { home: Record<string, number>; away: Record<string, number> };
   /** Man of the match player id. */
   motm: string | null;
   /** Flavour: gate size and added time, both fixed for this fixture. */
   attendance: number;
   addedTime: number;
+  halfAddedTime?: number;
+  halfEndSec?: number;
+  fullEndSec?: number;
   /** Problems on and around the pitch, one decision each. */
   incidents?: PendingIncident[];
   /** Build-up paths, in metres, used by the pitch view. */
   plays?: { min: number; side: 0 | 1; points: { x: number; y: number }[]; end: { x: number; y: number } }[];
   /** Real player and ball positions from the simulation engine. */
   replay?: PitchReplay;
+  shots?: MatchShot[];
+  possessionByMin?: number[];
+  lineups?: { home: string[]; away: string[]; homeBench: string[]; awayBench: string[] };
+  subs?: MatchSub[];
+  decisions?: MatchDecision[];
+  seed?: number;
+  finalStamina?: Record<string, number>;
 }

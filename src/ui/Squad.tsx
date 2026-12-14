@@ -16,10 +16,11 @@ export default function Squad() {
   const [view, setView] = useState<"all" | "best" | "young">("all");
 
   const squad = useMemo(() => squadOf(career, career.clubId), [career]);
+  const xi = career.tactics[career.clubId]?.lineup ?? [];
 
   const rows = useMemo(() => {
     let list = [...squad];
-    if (view === "best") list = list.sort((a, b) => b.ca - a.ca).slice(0, 11);
+    if (view === "best") list = xi.length ? list.filter((p) => xi.includes(p.id)) : list.sort((a, b) => b.ca - a.ca).slice(0, 11);
     if (view === "young") list = list.filter((p) => p.age <= 23);
     const val = (p: GPlayer) => {
       switch (sort) {
@@ -42,7 +43,7 @@ export default function Squad() {
       if (typeof va === "string" && typeof vb === "string") return va.localeCompare(vb) * dir;
       return ((va as number) - (vb as number)) * dir;
     });
-  }, [squad, sort, dir, view]);
+  }, [squad, xi, sort, dir, view]);
 
   const totalWage = squad.reduce((s, p) => s + p.wage, 0);
   const totalValue = squad.reduce((s, p) => s + p.value, 0);

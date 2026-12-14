@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../src");
 
 @theme {
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -582,6 +582,42 @@ input[type="range"]::-webkit-slider-thumb {
   animation: goal-score 0.7s 0.16s var(--out) both;
 }
 
+@keyframes goal-wipe {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateX(-14px); }
+  14% { opacity: 1; clip-path: inset(0 0% 0 0); transform: translateX(0); }
+  88% { opacity: 1; clip-path: inset(0 0% 0 0); transform: translateX(0); }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+.goal-wipe {
+  animation: goal-wipe 2.8s var(--out) forwards;
+}
+
+@keyframes goal-slash {
+  0% { opacity: 0; clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); transform: translateX(-20px) scale(0.98); }
+  14% { opacity: 1; clip-path: polygon(0 0, 100% 0, 97% 100%, 0 100%); transform: translateX(0) scale(1); }
+  86% { opacity: 1; clip-path: polygon(0 0, 100% 0, 97% 100%, 0 100%); transform: translateX(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+.goal-slash {
+  animation: goal-slash 3.1s var(--out) forwards;
+}
+
+@keyframes hype-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  50% { opacity: 0.78; box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+}
+.hype-pulse {
+  animation: hype-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes ticker-slide {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ticker-slide {
+  animation: ticker-slide 0.28s var(--out) both;
+}
+
 @keyframes sheen-move {
   0% { background-position: -170% 0; }
   100% { background-position: 270% 0; }
@@ -667,7 +703,11 @@ input[type="range"]::-webkit-slider-thumb {
   .sheen,
   .score-pop,
   .live-dot,
-  .goal-flash {
+  .goal-flash,
+  .goal-wipe,
+  .goal-slash,
+  .hype-pulse,
+  .ticker-slide {
     animation: none !important;
   }
   .ambient,

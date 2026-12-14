@@ -115,7 +115,9 @@ export const ATTR_LABELS: [number, string][] = [
   [A.finishing, "Bitiricilik"], [A.longShots, "Uzaktan şut"], [A.shooting, "Şut"],
   [A.shortPass, "Pas"], [A.vision, "Vizyon"], [A.crossing, "Orta"],
   [A.control, "Kontrol"], [A.dribbling, "Dribbling"], [A.agility, "Çeviklik"],
-  [A.tackling, "Müdahale"], [A.defending, "Defans"], [A.defending, "Markaj"],
+  [A.tackling, "Müdahale"], [A.defending, "Defans"],
   [A.pace, "Hız"], [A.acceleration, "İvme"], [A.stamina, "Kondisyon"],
-  [A.strength, "Güç"], [A.composure, "Soğukkanlılık"], [A.reactions, "Refleks"],
+  [A.strength, "Güç"], [A.composure, "Soğukkanlılık"], [A.reactions, "Tepki"],
+  [A.gkReflex, "Kaleci refleksi"], [A.gkHandle, "Top tutma"], [A.gkDive, "Uzanma"],
+  [A.gkPos, "Kaleci pozisyonu"], [A.gkKick, "Degaj"],
 ];

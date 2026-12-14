@@ -1,24 +1,29 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { useGame } from "./game/store";
 import Shell from "./ui/Shell";
 import StartScreen from "./ui/StartScreen";
-import Home from "./ui/Home";
-import Inbox from "./ui/Inbox";
-import News from "./ui/News";
-import Squad from "./ui/Squad";
-import Tactics from "./ui/Tactics";
-import Training from "./ui/Training";
-import Morale from "./ui/Morale";
-import Transfers from "./ui/Transfers";
-import Fixtures from "./ui/Fixtures";
-import LeagueTable from "./ui/LeagueTable";
-import Club from "./ui/Club";
-import MatchScreen from "./ui/MatchScreen";
-import MultiScreen from "./ui/MultiScreen";
-import SeasonEnd from "./ui/SeasonEnd";
-import Retired from "./ui/Retired";
-import PlayerPage from "./ui/PlayerPage";
-import CommandPalette from "./ui/CommandPalette";
+
+const Home = lazy(() => import("./ui/Home"));
+const Inbox = lazy(() => import("./ui/Inbox"));
+const News = lazy(() => import("./ui/News"));
+const Squad = lazy(() => import("./ui/Squad"));
+const Tactics = lazy(() => import("./ui/Tactics"));
+const Training = lazy(() => import("./ui/Training"));
+const Morale = lazy(() => import("./ui/Morale"));
+const Transfers = lazy(() => import("./ui/Transfers"));
+const Fixtures = lazy(() => import("./ui/Fixtures"));
+const LeagueTable = lazy(() => import("./ui/LeagueTable"));
+const Club = lazy(() => import("./ui/Club"));
+const MatchScreen = lazy(() => import("./ui/MatchScreen"));
+const MultiScreen = lazy(() => import("./ui/MultiScreen"));
+const SeasonEnd = lazy(() => import("./ui/SeasonEnd"));
+const Retired = lazy(() => import("./ui/Retired"));
+const PlayerPage = lazy(() => import("./ui/PlayerPage"));
+const CommandPalette = lazy(() => import("./ui/CommandPalette"));
+
+const RouteFallback = (
+  <div className="py-12 text-center text-[11px] uppercase tracking-[0.16em] text-white/35">Yükleniyor…</div>
+);
 
 export default function App() {
   const world = useGame((s) => s.world);
@@ -83,35 +88,53 @@ export default function App() {
   if (!career) return <StartScreen world={world} />;
 
   // A multiplayer session owns the screen: lobby first, then the full game.
-  if (multiplayer) return <MultiScreen />;
+  if (multiplayer) {
+    return (
+      <Suspense fallback={<div className="grid min-h-screen place-items-center text-[11px] uppercase tracking-[0.16em] text-white/40">Yükleniyor…</div>}>
+        <MultiScreen />
+      </Suspense>
+    );
+  }
 
-  if (screen === "retired" || career.retired) return <Retired />;
+  if (screen === "retired" || career.retired) {
+    return (
+      <Suspense fallback={<div className="grid min-h-screen place-items-center text-[11px] uppercase tracking-[0.16em] text-white/40">Yükleniyor…</div>}>
+        <Retired />
+      </Suspense>
+    );
+  }
 
   if (screen === "season")
     return (
       <Shell>
-        <SeasonEnd />
+        <Suspense fallback={RouteFallback}>
+          <SeasonEnd />
+        </Suspense>
       </Shell>
     );
 
   return (
     <>
       <Shell>
-        {screen === "home" && <Home />}
-        {screen === "inbox" && <Inbox />}
-        {screen === "news" && <News />}
-        {screen === "squad" && <Squad />}
-        {screen === "tactics" && <Tactics />}
-        {screen === "training" && <Training />}
-        {screen === "morale" && <Morale />}
-        {screen === "transfers" && <Transfers />}
-        {screen === "fixtures" && <Fixtures />}
-        {screen === "table" && <LeagueTable />}
-        {screen === "club" && <Club />}
-        {screen === "match" && <MatchScreen />}
+        <Suspense fallback={RouteFallback}>
+          {screen === "home" && <Home />}
+          {screen === "inbox" && <Inbox />}
+          {screen === "news" && <News />}
+          {screen === "squad" && <Squad />}
+          {screen === "tactics" && <Tactics />}
+          {screen === "training" && <Training />}
+          {screen === "morale" && <Morale />}
+          {screen === "transfers" && <Transfers />}
+          {screen === "fixtures" && <Fixtures />}
+          {screen === "table" && <LeagueTable />}
+          {screen === "club" && <Club />}
+          {screen === "match" && <MatchScreen />}
+        </Suspense>
       </Shell>
-      <CommandPalette />
-      <PlayerPage />
+      <Suspense fallback={null}>
+        <CommandPalette />
+        <PlayerPage />
+      </Suspense>
     </>
   );
 }

@@ -5,6 +5,7 @@ import { sortTable } from "../game/core";
 
 export default function LeagueTable() {
   const career = useGame((s) => s.career)!;
+  const viewPlayer = useGame((s) => s.viewPlayer);
   const league = career.leagues[career.leagueId];
   const rows = useMemo(() => sortTable(Object.values(career.tables[career.leagueId] ?? {})), [career, league]);
 
@@ -13,6 +14,13 @@ export default function LeagueTable() {
       .filter((p) => p.clubId && career.clubs[p.clubId]?.leagueId === career.leagueId && p.stats.goals > 0)
       .sort((a, b) => b.stats.goals - a.stats.goals || b.stats.assists - a.stats.assists)
       .slice(0, 10);
+  }, [career]);
+
+  const assisters = useMemo(() => {
+    return Object.values(career.players)
+      .filter((p) => p.clubId && career.clubs[p.clubId]?.leagueId === career.leagueId && p.stats.assists > 0)
+      .sort((a, b) => b.stats.assists - a.stats.assists || b.stats.goals - a.stats.goals)
+      .slice(0, 8);
   }, [career]);
 
   return (
@@ -77,21 +85,47 @@ export default function LeagueTable() {
         </div>
       </Panel>
 
-      <Panel title="Gol krallığı">
-        <div className="divide-y divide-[#16201e]">
-          {scorers.length === 0 && <div className="p-4 text-[12px] text-[#a4a4a4]">Henüz gol yok.</div>}
-          {scorers.map((p, i) => (
-            <div key={p.id} className="flex items-center gap-2 px-4 py-2">
-              <span className="num w-4 text-[11px] text-[#8c8c8c]">{i + 1}</span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[12px] text-[#f0f0f0]">{p.name}</div>
-                <div className="truncate text-[10px] text-[#a4a4a4]">{p.clubId ? career.clubs[p.clubId].name : ""}</div>
-              </div>
-              <span className="num text-[12px] font-semibold text-[#d0d0d0]">{p.stats.goals}</span>
-            </div>
-          ))}
-        </div>
-      </Panel>
+      <div className="space-y-4">
+        <Panel title="Gol krallığı">
+          <div className="divide-y divide-[#16201e]">
+            {scorers.length === 0 && <div className="p-4 text-[12px] text-[#a4a4a4]">Henüz gol yok.</div>}
+            {scorers.map((p, i) => (
+              <button
+                key={p.id}
+                onClick={() => viewPlayer(p.id)}
+                className="row-hover flex w-full items-center gap-2 px-4 py-2 text-left"
+              >
+                <span className="num w-4 text-[11px] text-[#8c8c8c]">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] text-[#f0f0f0]">{p.name}</div>
+                  <div className="truncate text-[10px] text-[#a4a4a4]">{p.clubId ? career.clubs[p.clubId].name : ""}</div>
+                </div>
+                <span className="num text-[12px] font-semibold text-[#d0d0d0]">{p.stats.goals}</span>
+              </button>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel title="Asist krallığı">
+          <div className="divide-y divide-[#16201e]">
+            {assisters.length === 0 && <div className="p-4 text-[12px] text-[#a4a4a4]">Henüz asist yok.</div>}
+            {assisters.map((p, i) => (
+              <button
+                key={p.id}
+                onClick={() => viewPlayer(p.id)}
+                className="row-hover flex w-full items-center gap-2 px-4 py-2 text-left"
+              >
+                <span className="num w-4 text-[11px] text-[#8c8c8c]">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] text-[#f0f0f0]">{p.name}</div>
+                  <div className="truncate text-[10px] text-[#a4a4a4]">{p.clubId ? career.clubs[p.clubId].name : ""}</div>
+                </div>
+                <span className="num text-[12px] font-semibold text-[#d0d0d0]">{p.stats.assists}</span>
+              </button>
+            ))}
+          </div>
+        </Panel>
+      </div>
     </div>
   );
 }

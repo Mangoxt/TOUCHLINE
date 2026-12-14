@@ -5,7 +5,8 @@ import { Icon } from "./icons";
 import Radar from "./Radar";
 import { A, ATTR_LABELS } from "../game/formations";
 import { caColor, money, moraleLabel } from "../game/core";
-import { askingPrice, wageDemand } from "../game/season";
+import { availability, realPrice } from "../game/market";
+import { wageDemand } from "../game/season";
 
 export default function PlayerPage() {
   const career = useGame((s) => s.career)!;
@@ -22,7 +23,7 @@ export default function PlayerPage() {
 
   useEffect(() => {
     if (!player) return;
-    setFee(Math.round(askingPrice(player) / 100_000) * 100_000);
+    setFee(player.clubId ? realPrice(career, player) : 0);
     setWage(wageDemand(player));
     setYears(3);
   }, [playerId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -38,6 +39,9 @@ export default function PlayerPage() {
   if (!player) return null;
   const club = player.clubId ? career.clubs[player.clubId] : undefined;
   const mine = player.clubId === career.clubId;
+  const freeAgent = !player.clubId;
+  const av = availability(career, player);
+  const ask = player.clubId ? realPrice(career, player) : 0;
   const starred = (career.shortlist ?? []).includes(player.id);
   const mor = moraleLabel(player.morale);
   const avg = player.stats.apps ? (player.stats.ratingSum / player.stats.apps / 100).toFixed(2) : "—";
@@ -45,14 +49,14 @@ export default function PlayerPage() {
   const groups =
     player.line === "GK"
       ? [
-          { name: "Goalkeeping", idx: [A.gkReflex, A.gkHandle, A.gkDive, A.gkPos, A.gkKick] },
-          { name: "Physical", idx: [A.pace, A.acceleration, A.stamina, A.composure, A.reactions] },
+          { name: "Kalecilik", idx: [A.gkReflex, A.gkHandle, A.gkDive, A.gkPos, A.gkKick] },
+          { name: "Fiziksel", idx: [A.pace, A.acceleration, A.stamina, A.composure, A.reactions] },
         ]
       : [
-          { name: "Attacking", idx: [A.finishing, A.shooting, A.longShots, A.crossing] },
-          { name: "Technical", idx: [A.shortPass, A.vision, A.control, A.dribbling, A.agility] },
-          { name: "Defending", idx: [A.defending, A.tackling, A.strength] },
-          { name: "Physical", idx: [A.pace, A.acceleration, A.stamina, A.composure, A.reactions] },
+          { name: "Hücum", idx: [A.finishing, A.shooting, A.longShots, A.crossing] },
+          { name: "Teknik", idx: [A.shortPass, A.vision, A.control, A.dribbling, A.agility] },
+          { name: "Savunma", idx: [A.defending, A.tackling, A.strength] },
+          { name: "Fiziksel", idx: [A.pace, A.acceleration, A.stamina, A.composure, A.reactions] },
         ];
 
   return (
@@ -121,13 +125,17 @@ export default function PlayerPage() {
               <div className="panel-flat p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="label">Durum</span>
-                  <span className="num text-[10.5px] text-[#9a9a9a]">PA {player.pa}</span>
+                  <span className="num text-[10.5px] text-[#9a9a9a]">POT {player.pa}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2">
                   <Meter label="Kondisyon" value={player.fitness} />
                   <Meter label="Moral" value={player.morale} color={mor.color} hint={mor.label} />
                   <Meter label="Form" value={player.form} />
-                  <Meter label="Sözleşme" value={Math.min(100, Math.max(0, (player.contract - career.season) * 25))} hint={`${player.contract}`} />
+                  <Meter
+                    label="Sözleşme"
+                    value={freeAgent ? 0 : Math.min(100, Math.max(0, (player.contract - career.season) * 25))}
+                    hint={freeAgent ? "Yok" : `${player.contract}`}
+                  />
                 </div>
                 <div className="mt-3 grid grid-cols-4 gap-2 border-t border-white/[0.06] pt-3">
                   <Small label="Maç" value={`${player.stats.apps}`} />
@@ -141,7 +149,7 @@ export default function PlayerPage() {
             <div className="panel-flat p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="label">Nitelikler</span>
-                <span className="text-[10px] text-[#7e7e7e]">FC veritabanından gerçek değerler</span>
+                <span className="text-[10px] text-[#7e7e7e]">Oyuncu verileri</span>
               </div>
               <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                 {groups.map((g) => (
@@ -179,25 +187,44 @@ export default function PlayerPage() {
               <div className="label mb-2">Değer</div>
               <div className="flex items-end justify-between">
                 <div>
-                  <div className="num text-[20px] font-bold text-white">{money(player.value)}</div>
+                  <div className="num text-[20px] font-bold text-white">{freeAgent ? "Bedelsiz" : money(player.value)}</div>
                   <div className="text-[10.5px] text-[#9a9a9a]">yıllık {money(player.wage)}</div>
                 </div>
-                <Ring value={Math.min(100, (player.ca / 99) * 100)} size={46} label="CA" />
+                <Ring value={Math.min(100, (player.ca / 99) * 100)} size={46} label="GÜÇ" />
               </div>
             </div>
 
-            {!mine && player.clubId ? (
+            {freeAgent ? (
               <div className="panel-flat p-3">
-                <div className="label mb-2">Teklif yap</div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="label">Serbest transfer</span>
+                  <Pill tone="good">Boşta</Pill>
+                </div>
+                <Field label="Yıllık ücret" value={wage} onChange={setWage} step={10000} />
+                <Field label="Sözleşme yılı" value={years} onChange={(v) => setYears(Math.max(1, Math.min(5, v)))} step={1} />
+                <div className="mb-2 space-y-0.5 text-[10.5px] text-[#8a8a8a]">
+                  <div>Bonservis ödenmez</div>
+                  <div>Ücret talebi yaklaşık {money(wageDemand(player))}</div>
+                </div>
+                <button className="btn btn-primary w-full" onClick={() => bid(player.id, 0, wage, years)}>
+                  Sözleşme imzala
+                </button>
+              </div>
+            ) : !mine ? (
+              <div className="panel-flat p-3">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="label">Teklif yap</span>
+                  <Pill tone={av.open ? "good" : "bad"}>{av.label}</Pill>
+                </div>
                 <Field label="Bonservis" value={fee} onChange={setFee} step={100000} />
                 <Field label="Yıllık ücret" value={wage} onChange={setWage} step={10000} />
                 <Field label="Sözleşme yılı" value={years} onChange={(v) => setYears(Math.max(1, Math.min(5, v)))} step={1} />
                 <div className="mb-2 space-y-0.5 text-[10.5px] text-[#8a8a8a]">
-                  <div>İstenen bonservis yaklaşık {money(askingPrice(player))}</div>
+                  <div>İstenen bedel yaklaşık {money(ask)}</div>
                   <div>Ücret talebi yaklaşık {money(wageDemand(player))}</div>
                 </div>
-                <button className="btn btn-primary w-full" onClick={() => bid(player.id, fee, wage, years)}>
-                  Teklifi gönder
+                <button className="btn btn-primary w-full" disabled={!career.windowOpen} onClick={() => bid(player.id, fee, wage, years)}>
+                  {career.windowOpen ? "Teklifi gönder" : "Transfer penceresi kapalı"}
                 </button>
               </div>
             ) : (
@@ -222,7 +249,7 @@ export default function PlayerPage() {
               <Fact label="Potansiyel" value={`${player.pa}`} />
               <Fact label="Pozisyon" value={`${player.pos}${player.alt.length ? ` / ${player.alt.join(" / ")}` : ""}`} />
               <Fact label="Uyruk" value={player.nat} />
-              <Fact label="Sözleşme sonu" value={`${player.contract}`} />
+              <Fact label="Sözleşme sonu" value={freeAgent ? "Serbest" : `${player.contract}`} />
               <Fact label="Kısa listede" value={starred ? "Evet" : "Hayır"} />
             </div>
           </aside>

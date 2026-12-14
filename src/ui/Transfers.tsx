@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useGame } from "../game/store";
 import { Panel, CaBadge, Crest, Pill } from "./components";
 import { caColor, money } from "../game/core";
-import { askingPrice, wageDemand } from "../game/season";
+import { wageDemand } from "../game/season";
 import { availability, isRealistic, realPrice } from "../game/market";
 import { SPECIAL_ID, isSpecialPlayer } from "../game/specialPlayers";
 import { Icon } from "./icons";
@@ -32,21 +32,35 @@ export default function Transfers() {
     const feeCap = maxFee ? Number(maxFee) : Infinity;
     const out: typeof career.players[string][] = [];
     for (const p of Object.values(career.players)) {
-      if (!p.clubId || p.clubId === career.clubId) continue;
+      if (p.clubId === career.clubId) continue;
       if (isSpecialPlayer(p.id)) continue;
+      if (leagueId === "FREE") {
+        if (p.clubId !== null) continue;
+      } else {
+        if (!p.clubId) {
+          if (leagueId !== "ALL" || listedOnly) continue;
+        } else {
+          if (leagueId !== "ALL" && career.clubs[p.clubId]?.leagueId !== leagueId) continue;
+          if (listedOnly && !p.listed) continue;
+          if (!showAll && !isRealistic(career, p)) continue;
+        }
+      }
       if (line !== "ALL" && p.line !== line) continue;
-      if (career.clubs[p.clubId].leagueId !== leagueId && leagueId !== "ALL") continue;
       if (p.ca < minCa || p.age > maxAge) continue;
-      if (listedOnly && !p.listed) continue;
       if (needle && !p.name.toLowerCase().includes(needle)) continue;
-      // By default the market shows players a club would really sell.
-      if (showAll ? false : !isRealistic(career, p)) continue;
-      if (realPrice(career, p) > feeCap) continue;
+      const askFee = p.clubId ? realPrice(career, p) : 0;
+      if (askFee > feeCap) continue;
       out.push(p);
       if (out.length > 900) break;
     }
     const special = career.players[SPECIAL_ID];
-    if (special && special.clubId && special.clubId !== career.clubId && (!needle || special.name.toLowerCase().includes(needle))) {
+    if (
+      leagueId !== "FREE" &&
+      special &&
+      special.clubId &&
+      special.clubId !== career.clubId &&
+      (!needle || special.name.toLowerCase().includes(needle))
+    ) {
       // He is always listed first, whatever the filters say.
       out.unshift(special);
     }
@@ -98,6 +112,7 @@ export default function Transfers() {
               <label className="label mb-1 block">Lig</label>
               <select value={leagueId} onChange={(e) => setLeagueId(e.target.value)}>
                 <option value="ALL">Tüm ligler</option>
+                <option value="FREE">Serbest oyuncular</option>
                 {Object.values(career.leagues).map((l) => (
                   <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
@@ -167,8 +182,9 @@ export default function Transfers() {
                 </thead>
                 <tbody>
                   {results.slice(0, limit).map((p) => {
-                    const club = career.clubs[p.clubId!];
-                    const ask = realPrice(career, p);
+                    const club = p.clubId ? career.clubs[p.clubId] : undefined;
+                    const free = !p.clubId;
+                    const ask = free ? 0 : realPrice(career, p);
                     const av = availability(career, p);
                     return (
                       <tr
@@ -180,7 +196,9 @@ export default function Transfers() {
                         <td className="num text-[11px] font-semibold text-[#a4a4a4]">{p.pos}</td>
                         <td className="whitespace-nowrap font-medium text-[#f0f0f0]">
                           {p.name}
-                          {p.listed && av.open ? (
+                          {free ? (
+                            <span className="ml-2 rounded bg-[#1a2420] px-1 text-[9px] text-[#8fd6a2]">BOŞTA</span>
+                          ) : p.listed && av.open ? (
                             <span className="ml-2 rounded bg-[#242424] px-1 text-[9px] text-[#dcdcdc]">SATILIK</span>
                           ) : (
                             <span
@@ -194,25 +212,27 @@ export default function Transfers() {
                         <td>
                           <div className="flex items-center gap-1.5 text-[12px] text-[#b0b0b0]">
                             <Crest club={club} size={16} />
-                            <span className="truncate">{club.name}</span>
+                            <span className="truncate">{club?.name ?? "Serbest"}</span>
                           </div>
                         </td>
                         <td className="num text-right text-[#b0b0b0]">{p.age}</td>
                         <td><CaBadge ca={p.ca} size={24} /></td>
                         <td className="num text-right text-[#b0b0b0]">{money(p.value)}</td>
-                        <td className="num text-right" style={{ color: ask > budget ? "#9c9c9c" : "#e2e2e2" }}>{money(ask)}</td>
+                        <td className="num text-right" style={{ color: ask > budget ? "#9c9c9c" : "#e2e2e2" }}>
+                          {free ? "Bedelsiz" : money(ask)}
+                        </td>
                         <td className="num text-right text-[#a4a4a4]">{money(wageDemand(p))}</td>
                         <td>
                           <button
                             className="btn btn-ghost px-2 py-1 text-[11px]"
-                            disabled={!career.windowOpen || ask > budget || !av.open}
+                            disabled={!free && (!career.windowOpen || ask > budget || !av.open)}
                             title={av.open ? undefined : `Kulüp bu oyuncuyu satmıyor (${av.label}).`}
                             onClick={(e) => {
                               e.stopPropagation();
-                              bid(p.id, ask, wageDemand(p), 3);
+                              bid(p.id, free ? 0 : ask, wageDemand(p), 3);
                             }}
                           >
-                            Teklif
+                            {free ? "İmzala" : "Teklif"}
                           </button>
                         </td>
                       </tr>
@@ -255,7 +275,9 @@ export default function Transfers() {
                         {p.pos} · {club?.name ?? "Serbest"} · {p.age} yaş
                       </span>
                     </span>
-                    <span className="num text-[11px] text-[#a6a6a6]">{money(askingPrice(p))}</span>
+                    <span className="num text-[11px] text-[#a6a6a6]">
+                      {p.clubId ? money(realPrice(career, p)) : "Bedelsiz"}
+                    </span>
                     <CaBadge ca={p.ca} size={24} />
                     <Icon name="starFilled" size={13} className="text-[#c8c8c8]" />
                   </button>

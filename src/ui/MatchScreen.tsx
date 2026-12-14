@@ -1,85 +1,350 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useGame } from "../game/store";
-import { Crest } from "./components";
-import Pitch2D from "./Pitch2D";
-import { Icon } from "./icons";
-import { condition, fmtDate, shortName } from "../game/core";
-import type { MatchEvent } from "../types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useGame } from "../game/store";
+import { condition, fmtDate, shortName } from "../game/core";
+import { MENTALITIES } from "../game/formations";
+import type { MatchEvent, MatchShot, MatchShout } from "../types";
+import { Crest } from "./components";
+import { Icon } from "./icons";
 import IncidentPanel from "./IncidentPanel";
-import { card as cardSound, crowdRoar, fullTime, kick, netHit, post, setMuted, startCrowd, stopCrowd, unlockAudio, whistle } from "./matchAudio";
+import Pitch2D, { type BroadcastCamera, type PitchCard, type PitchPlayer } from "./Pitch2D";
+import { resolveMatchKits } from "./kitColors";
+import {
+  card as cardSound,
+  crowdRoar,
+  fullTime,
+  kick,
+  netHit,
+  post,
+  setCrowdExcitement,
+  setCrowdPaused,
+  setMuted,
+  startCrowd,
+  stopCrowd,
+  unlockAudio,
+  whistle,
+} from "./matchAudio";
 
-type Tab = "commentary" | "stats" | "lineups" | "events";
+type SideTab = "feed" | "stats" | "squad";
+type FeedFilter = "all" | "key";
+type ViewMode = "highlights" | "full";
 
 const REFEREES = ["M. Kaya", "A. Yıldırım", "S. Demir", "E. Şahin", "C. Aydın", "H. Çelik"];
+const HIGHLIGHT_RATES: Record<number, number> = { 1: 1.4, 2: 2.2, 4: 3.8, 8: 6.4 };
+const FULL_RATES: Record<number, number> = { 1: 1.8, 2: 3.6, 4: 7.5, 8: 15.0 };
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export default function MatchScreen() {
   const career = useGame((s) => s.career)!;
   const live = useGame((s) => s.live);
   const endMatch = useGame((s) => s.endMatch);
   const secondHalf = useGame((s) => s.secondHalf);
-  const [halfPlan, setHalfPlan] = useState<{ outId?: string; inId?: string; shout: "push" | "calm" | "hold" }>({
-    shout: "push",
-  });
-  const [minute, setMinute] = useState(0);
-  /** Match clock in seconds. The pitch view reads it every frame. */
+  const applyMatchDecision = useGame((s) => s.applyMatchDecision);
+
+  const [halfPlan, setHalfPlan] = useState<{
+    outId?: string;
+    inId?: string;
+    shout: MatchShout;
+    mentality?: number;
+  }>({ shout: "push" });
+
+  const [clockSec, setClockSec] = useState(0);
   const clockRef = useRef(0);
+  const replayClockRef = useRef(0);
+
   const [secondHalfOn, setSecondHalfOn] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(2);
-  const [tab, setTab] = useState<Tab>("commentary");
+  const [viewMode, setViewMode] = useState<ViewMode>("highlights");
+  const [camera, setCamera] = useState<BroadcastCamera>("broadcast");
+  const [showAllNames, setShowAllNames] = useState(false);
+  const [fastForwarding, setFastForwarding] = useState(false);
+  const [slowMoActive, setSlowMoActive] = useState(false);
+  const [dangerLevel, setDangerLevel] = useState(0);
+
+  const ffRef = useRef(false);
+  const slowRef = useRef(false);
+
+  const [sideTab, setSideTab] = useState<SideTab>("feed");
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>("all");
+  const [squadSide, setSquadSide] = useState<0 | 1>(0);
+
   const [started, setStarted] = useState(false);
   const [settled, setSettled] = useState(false);
-  const [flash, setFlash] = useState<string | null>(null);
-  const [flashScore, setFlashScore] = useState<[number, number]>([0, 0]);
-  const [flashSide, setFlashSide] = useState<0 | 1>(0);
+  const [goalBanner, setGoalBanner] = useState<{
+    text: string;
+    score: [number, number];
+    side: 0 | 1;
+    sec: number;
+    scorer?: string;
+    assist?: string;
+  } | null>(null);
   const [popKey, setPopKey] = useState(0);
   const [mute, setMute] = useState(false);
-  const [replayOn, setReplayOn] = useState(false);
+
+  const [replayWindow, setReplayWindow] = useState<{ start: number; end: number; label: string } | null>(null);
+  const [selectedShot, setSelectedShot] = useState<MatchShot | null>(null);
+  const [subDrawerOpen, setSubDrawerOpen] = useState(false);
+  const [subOutId, setSubOutId] = useState<string>("");
+  const [subInId, setSubInId] = useState<string>("");
+
+  const [liveShout, setLiveShout] = useState<MatchShout | null>(null);
+  const [liveMentality, setLiveMentality] = useState<number>(2);
+
+  const flashDelayTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAudioSecRef = useRef(-1);
+  const lastGoalFlashKeyRef = useRef("");
+  const wasPlayingBeforeIncidentRef = useRef(false);
 
-  /** Shots come from the match events, so the map always shows real shots. */
-  const shots = useMemo(() => {
-    if (!live) return [] as { x: number; y: number; side: 0 | 1 }[];
-    const out: { x: number; y: number; side: 0 | 1 }[] = [];
-    live.events.forEach((e, i) => {
-      if (e.min > minute) return;
-      if (!["goal", "save", "miss", "shot", "woodwork", "penalty"].includes(e.type)) return;
-      if (e.type === "penalty" && /kaçtı|kurtardı|auta|direğe/.test(e.text)) return;
-      const a = h01(`${e.min}:${i}:x`);
-      const b = h01(`${i}:${e.min}:y`);
-      out.push({ x: e.side === 0 ? 64 + a * 32 : 36 - a * 32, y: 18 + b * 64, side: e.side });
-    });
-    return out;
-  }, [live, minute]);
+  const halfEndSec = live?.halfEndSec ?? live?.replay?.halfSec ?? 2760;
+  const fullEndSec = live?.fullEndSec ?? live?.replay?.fullSec ?? 5580;
 
-  // The clock runs with the screen refresh, so the pitch moves smoothly.
-  // 24 match seconds per real second means a match takes under four minutes.
   useEffect(() => {
-    if (!started || !playing || !live) return;
+    clockRef.current = 0;
+    replayClockRef.current = 0;
+    ffRef.current = false;
+    slowRef.current = false;
+    setFastForwarding(false);
+    setSlowMoActive(false);
+    setDangerLevel(0);
+    setClockSec(0);
+    setSecondHalfOn(false);
+    setPlaying(false);
+    setStarted(false);
+    setSettled(false);
+    setGoalBanner(null);
+    setReplayWindow(null);
+    setSelectedShot(null);
+    setSubDrawerOpen(false);
+    setLiveShout(null);
+    lastAudioSecRef.current = -1;
+    lastGoalFlashKeyRef.current = "";
+    if (flashDelayTimer.current) clearTimeout(flashDelayTimer.current);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    const userT = career?.tactics[career.clubId];
+    const initMent = userT?.mentality ?? 2;
+    setLiveMentality(initMent);
+    setHalfPlan({ shout: "push", mentality: initMent });
+    setSquadSide(live && career && live.away === career.clubId ? 1 : 0);
+  }, [live?.fixtureId]);
+
+  useEffect(() => {
+    return () => {
+      if (flashDelayTimer.current) clearTimeout(flashDelayTimer.current);
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!career) return;
+    const t = career.tactics[career.clubId];
+    if (t && !started) {
+      setLiveMentality(t.mentality);
+      setHalfPlan((p) => ({ ...p, mentality: t.mentality }));
+    }
+  }, [career, started]);
+
+  const sortedEvents = useMemo(
+    () => (live?.events ? [...live.events].sort((a, b) => (a.sec ?? a.min * 60) - (b.sec ?? b.min * 60)) : ([] as MatchEvent[])),
+    [live],
+  );
+  const sortedEventSecs = useMemo(() => sortedEvents.map((e) => e.sec ?? e.min * 60), [sortedEvents]);
+
+  const sortedShots = useMemo(
+    () => (live?.shots ? [...live.shots].sort((a, b) => a.sec - b.sec) : ([] as MatchShot[])),
+    [live],
+  );
+  const sortedShotSecs = useMemo(() => sortedShots.map((s) => s.sec), [sortedShots]);
+
+  const sortedScorers = useMemo(
+    () =>
+      live?.scorers
+        ? [...live.scorers].sort((a, b) => (a.sec ?? a.min * 60) - (b.sec ?? b.min * 60))
+        : ([] as MatchResultScorer[]),
+    [live],
+  );
+  const sortedScorerSecs = useMemo(() => sortedScorers.map((s) => s.sec ?? s.min * 60), [sortedScorers]);
+
+  const sortedSubs = useMemo(
+    () => (live?.subs ? [...live.subs].sort((a, b) => a.sec - b.sec) : []),
+    [live],
+  );
+  const sortedSubSecs = useMemo(() => sortedSubs.map((s) => s.sec), [sortedSubs]);
+
+  const highlightWindows = useMemo(() => {
+    if (!sortedEvents.length) return [] as [number, number][];
+    const raw: [number, number][] = [[0, 7]];
+    for (const e of sortedEvents) {
+      if (["goal", "penalty", "save", "woodwork", "card", "sub", "injury"].includes(e.type)) {
+        const s = e.sec ?? e.min * 60;
+        raw.push([Math.max(0, s - 9), Math.min(fullEndSec, s + 4.5)]);
+      }
+    }
+    raw.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    for (const [start, end] of raw) {
+      const prev = merged[merged.length - 1];
+      if (prev && start <= prev[1] + 2.5) prev[1] = Math.max(prev[1], end);
+      else merged.push([start, end]);
+    }
+    return merged;
+  }, [sortedEvents, fullEndSec]);
+
+  // Dramatic slow-mo intervals right around huge match moments (shots in, woodwork, saves, penalties)
+  const dramaticWindows = useMemo(() => {
+    if (!sortedEvents.length) return [] as [number, number][];
+    const raw: [number, number][] = [];
+    for (const e of sortedEvents) {
+      if (e.type === "goal" || e.type === "woodwork" || e.type === "save" || (e.type === "penalty" && e.outcome !== "awarded")) {
+        const s = e.sec ?? e.min * 60;
+        raw.push([Math.max(0, s - 1.7), Math.min(fullEndSec, s + 0.65)]);
+      }
+    }
+    raw.sort((a, b) => a[0] - b[0]);
+    const merged: [number, number][] = [];
+    for (const [a, b] of raw) {
+      const prev = merged[merged.length - 1];
+      if (prev && a <= prev[1] + 0.5) prev[1] = Math.max(prev[1], b);
+      else merged.push([a, b]);
+    }
+    return merged;
+  }, [sortedEvents, fullEndSec]);
+
+  // Main real-time 60 FPS match clock loop with highlights seeking & dramatic tension slow-mo.
+  useEffect(() => {
+    if (!started || !playing || !live || replayWindow) {
+      if (ffRef.current) {
+        ffRef.current = false;
+        setFastForwarding(false);
+      }
+      if (slowRef.current) {
+        slowRef.current = false;
+        setSlowMoActive(false);
+      }
+      return;
+    }
     let raf = 0;
     let last = 0;
-    const rate = 26 * speed;
-    const cap = secondHalfOn ? 5400 : 2700;
+    let lastUiSync = 0;
+    let lastFloorSec = Math.floor(clockRef.current);
+    let lastEvCount = upperBound(sortedEventSecs, clockRef.current);
+    const cap = secondHalfOn ? fullEndSec : halfEndSec;
+
+    const inWindows = (sec: number, wins: [number, number][]) => {
+      for (const [a, b] of wins) {
+        if (sec >= a && sec <= b) return true;
+        if (a > sec) break;
+      }
+      return false;
+    };
+
+    const nextHighlightStart = (sec: number) => {
+      for (const [a] of highlightWindows) {
+        if (a > sec) return a;
+      }
+      return cap;
+    };
+
     const step = (t: number) => {
-      const dt = last ? Math.min(0.08, (t - last) / 1000) : 0;
+      const dt = last ? Math.min(0.06, (t - last) / 1000) : 0;
       last = t;
-      const c = Math.min(cap, clockRef.current + dt * rate);
-      clockRef.current = c;
-      const m = Math.min(90, Math.max(0, Math.floor(c / 60)));
-      setMinute((old) => (old === m ? old : m));
-      if (c >= cap) {
+      const cur = clockRef.current;
+
+      let rate = FULL_RATES[speed] ?? speed * 2;
+      let seeking = false;
+      let slow = false;
+
+      if (viewMode === "highlights") {
+        if (inWindows(cur, highlightWindows)) {
+          if (inWindows(cur, dramaticWindows)) {
+            rate = 0.65;
+            slow = true;
+          } else {
+            rate = HIGHLIGHT_RATES[speed] ?? speed * 1.4;
+          }
+        } else {
+          seeking = true;
+          rate = 95 * speed;
+        }
+      } else if (speed <= 2 && inWindows(cur, dramaticWindows)) {
+        rate = 0.65;
+        slow = true;
+      }
+
+      if (seeking !== ffRef.current) {
+        ffRef.current = seeking;
+        setFastForwarding(seeking);
+      }
+      if (slow !== slowRef.current) {
+        slowRef.current = slow;
+        setSlowMoActive(slow);
+      }
+
+      let next = cur + dt * rate;
+      if (seeking) {
+        const nextWin = nextHighlightStart(cur);
+        if (next > nextWin && nextWin < cap) next = nextWin;
+      }
+      next = Math.min(cap, next);
+      clockRef.current = next;
+
+      const curEvCount = upperBound(sortedEventSecs, next);
+      const floorSec = Math.floor(next);
+      const crossedEvent = curEvCount !== lastEvCount;
+      const minInterval = seeking ? 120 : 160;
+      if (next >= cap || crossedEvent || (t - lastUiSync >= minInterval && floorSec !== lastFloorSec)) {
+        lastUiSync = t;
+        lastFloorSec = floorSec;
+        lastEvCount = curEvCount;
+        setClockSec(next);
+      }
+
+      if (next >= cap) {
+        if (ffRef.current) {
+          ffRef.current = false;
+          setFastForwarding(false);
+        }
+        if (slowRef.current) {
+          slowRef.current = false;
+          setSlowMoActive(false);
+        }
         setPlaying(false);
-        setMinute(cap / 60);
+        setClockSec(cap);
         return;
       }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [started, playing, live, speed, secondHalfOn]);
+  }, [started, playing, live, speed, secondHalfOn, viewMode, replayWindow, sortedEventSecs, highlightWindows, dramaticWindows, halfEndSec, fullEndSec]);
 
-  // Crowd noise runs for the whole match. Big minutes add their own sounds.
+  // Independent Goal Replay clock loop (cinematic 0.65x slow-mo close-up without touching clockRef).
+  useEffect(() => {
+    if (!replayWindow) return;
+    replayClockRef.current = replayWindow.start;
+    let raf = 0;
+    let last = 0;
+    let endHold: ReturnType<typeof setTimeout> | null = null;
+    const step = (t: number) => {
+      const dt = last ? Math.min(0.05, (t - last) / 1000) : 0;
+      last = t;
+      const next = replayClockRef.current + dt * 0.65;
+      replayClockRef.current = Math.min(replayWindow.end, next);
+      if (replayClockRef.current >= replayWindow.end) {
+        endHold = setTimeout(() => setReplayWindow(null), 900);
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (endHold) clearTimeout(endHold);
+    };
+  }, [replayWindow]);
+
   useEffect(() => {
     if (!started) return;
     unlockAudio();
@@ -87,93 +352,196 @@ export default function MatchScreen() {
     return () => stopCrowd();
   }, [started]);
 
-  useEffect(() => {
-    setReplayOn(false);
-  }, [live?.fixtureId]);
+  const atHalfTime = started && !secondHalfOn && clockSec >= halfEndSec;
+  const atFullTime = started && secondHalfOn && clockSec >= fullEndSec;
+  const openIncident = started
+    ? (career.incidents ?? []).find((i) => i.where === "match" && (i.min ?? 0) * 60 <= clockSec)
+    : undefined;
 
   useEffect(() => {
-    if (!started || !live || mute) return;
-    const here = live.events.filter((e) => e.min === minute);
-    for (const e of here) {
+    setCrowdPaused(!started || !playing || atHalfTime || atFullTime || !!openIncident || !!replayWindow);
+  }, [started, playing, atHalfTime, atFullTime, openIncident, replayWindow]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (e.code === "Space") {
+        if (openIncident || atHalfTime || atFullTime || subDrawerOpen) return;
+        e.preventDefault();
+        if (replayWindow) setReplayWindow(null);
+        else if (!started) {
+          setStarted(true);
+          setPlaying(true);
+        } else {
+          setPlaying((p) => !p);
+        }
+      } else if (e.key === "1") setSpeed(1);
+      else if (e.key === "2") setSpeed(2);
+      else if (e.key === "3") setSpeed(4);
+      else if (e.key === "4") setSpeed(8);
+      else if (e.key === "c" || e.key === "C") {
+        setCamera((c) => (c === "broadcast" ? "dynamic" : c === "dynamic" ? "tactical" : "broadcast"));
+      } else if (e.key === "Escape") {
+        if (subDrawerOpen) setSubDrawerOpen(false);
+        else if (replayWindow) setReplayWindow(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [started, openIncident, atHalfTime, atFullTime, subDrawerOpen, replayWindow]);
+
+  useEffect(() => {
+    if (!started || !live || mute || !playing) return;
+    const prevSec = lastAudioSecRef.current;
+    if (clockSec <= prevSec) return;
+    lastAudioSecRef.current = clockSec;
+    if (clockSec - prevSec > 120 && viewMode === "full") return;
+
+    const crossed = live.events.filter((e) => {
+      const es = e.sec ?? e.min * 60;
+      return es > prevSec && es <= clockSec;
+    });
+    for (const e of crossed) {
       if (e.type === "kickoff") whistle("short");
       else if (e.type === "half") whistle("long");
       else if (e.type === "full") fullTime();
-      else if (e.type === "goal" || e.type === "penalty") {
-        kick(1.2);
+      else if (e.type === "goal") {
+        kick(1.25);
         netHit();
-        crowdRoar(1.3);
-      } else if (e.type === "save" || e.type === "miss" || e.type === "shot") {
-        kick(0.8);
+        crowdRoar(1.4);
+      } else if (e.type === "penalty") {
+        if (e.outcome === "save" || e.outcome === "save_rebound") {
+          kick(1.0);
+          crowdRoar(0.85);
+        } else if (e.outcome === "miss") {
+          kick(0.9);
+        } else {
+          whistle("short");
+        }
+      } else if (e.type === "save" || e.type === "miss") {
+        kick(0.85);
         if (e.type === "save") crowdRoar(0.7);
       } else if (e.type === "woodwork") {
-        kick(0.9);
+        kick(0.95);
         post();
-        crowdRoar(0.6);
-      } else if (e.type === "card") cardSound();
+        crowdRoar(0.75);
+      } else if (e.type === "card") {
+        cardSound();
+      }
     }
-  }, [minute, started, live, mute]);
-
-  // Half time waits for the manager: the second half starts from the panel.
-  useEffect(() => {
-    if (minute !== 45 || !started) return;
-    const id = setTimeout(() => setFlash(null), 2400);
-    return () => clearTimeout(id);
-  }, [minute, started]);
-
+  }, [clockSec, started, live, mute, playing, viewMode]);
 
   useEffect(() => {
-    if (minute < 90) {
+    if (!atFullTime) {
       setSettled(false);
       return;
     }
     setPlaying(false);
-    const id = setTimeout(() => setSettled(true), Math.max(700, 1900 / speed));
+    const id = setTimeout(() => setSettled(true), Math.max(550, 1200 / speed));
     return () => clearTimeout(id);
-  }, [minute, speed]);
+  }, [atFullTime, speed]);
+
+  useEffect(() => {
+    if (!started) return;
+    if (openIncident) {
+      if (playing) {
+        wasPlayingBeforeIncidentRef.current = true;
+        setPlaying(false);
+      }
+    } else if (wasPlayingBeforeIncidentRef.current && !atHalfTime && !atFullTime) {
+      wasPlayingBeforeIncidentRef.current = false;
+      setPlaying(true);
+    }
+  }, [openIncident, started, playing, atHalfTime, atFullTime]);
+
+  const home = live ? career.clubs[live.home] : undefined;
+  const away = live ? career.clubs[live.away] : undefined;
+  const kits = useMemo(() => resolveMatchKits(home, away), [home, away]);
+
+  const visibleCount = upperBound(sortedEventSecs, clockSec);
+  const visibleShotCount = upperBound(sortedShotSecs, clockSec);
+  const visibleScorerCount = upperBound(sortedScorerSecs, clockSec);
+  const subsCount = upperBound(sortedSubSecs, clockSec);
+  const minBucket = clamp(Math.floor(clockSec / 60), 0, Math.max(0, (live?.possessionByMin?.length ?? 1) - 1));
+
+  const visible = useMemo(() => sortedEvents.slice(0, visibleCount), [sortedEvents, visibleCount]);
 
   const score = useMemo<[number, number]>(() => {
-    if (!live) return [0, 0];
-    let s: [number, number] = [0, 0];
-    for (const e of live.events) {
-      if (e.min <= minute) s = [e.score[0], e.score[1]];
-    }
-    return s;
-  }, [live, minute]);
+    if (!visible.length) return [0, 0];
+    const last = visible[visible.length - 1];
+    return [last.score[0], last.score[1]];
+  }, [visible]);
 
-  const lastGoal = useMemo<MatchEvent | null>(() => {
-    if (!live) return null;
-    for (let i = live.events.length - 1; i >= 0; i--) {
-      const e = live.events[i];
-      if (e.min > minute) continue;
-      if (e.min < minute) break;
-      const prev = live.events[i - 1];
-      const ps: [number, number] = prev ? [prev.score[0], prev.score[1]] : [0, 0];
-      if (e.score[0] !== ps[0] || e.score[1] !== ps[1]) return e;
-    }
-    return null;
-  }, [live, minute]);
-
+  // Delayed 850ms Champions-League angled GOL! broadcast wipe so net bulge & crowd pop play first.
   useEffect(() => {
-    if (!lastGoal) return;
-    setFlash(lastGoal.text);
-    setFlashScore([lastGoal.score[0], lastGoal.score[1]]);
-    setFlashSide(lastGoal.side);
-    setPopKey((k) => k + 1);
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setFlash(null), 2200);
-    return () => {
-      if (flashTimer.current) clearTimeout(flashTimer.current);
+    if (!started || !visible.length || !career) return;
+    for (let i = visible.length - 1; i >= 0; i--) {
+      const e = visible[i];
+      if (e.type !== "goal") continue;
+      const es = e.sec ?? e.min * 60;
+      const key = `${es}:${e.side}:${e.playerId ?? i}`;
+      if (clockSec - es <= 15 && key !== lastGoalFlashKeyRef.current) {
+        lastGoalFlashKeyRef.current = key;
+        setPopKey((k) => k + 1);
+        const scorer = e.playerId ? shortName(career.players[e.playerId]?.name ?? "") : undefined;
+        const assist = e.assistId ? shortName(career.players[e.assistId]?.name ?? "") : undefined;
+        if (flashDelayTimer.current) clearTimeout(flashDelayTimer.current);
+        if (flashTimer.current) clearTimeout(flashTimer.current);
+        flashDelayTimer.current = setTimeout(() => {
+          setGoalBanner({
+            text: e.text,
+            score: [e.score[0], e.score[1]],
+            side: e.side,
+            sec: es,
+            scorer,
+            assist,
+          });
+          flashTimer.current = setTimeout(() => setGoalBanner(null), 3100);
+        }, 850);
+      }
+      break;
+    }
+  }, [visible, clockSec, started, career]);
+
+  const visibleShots = useMemo(() => sortedShots.slice(0, visibleShotCount), [sortedShots, visibleShotCount]);
+
+  const visibleScorers = useMemo(() => {
+    const sliced = sortedScorers.slice(0, visibleScorerCount);
+    return {
+      home: sliced.filter((s) => s.side === 0),
+      away: sliced.filter((s) => s.side === 1),
     };
-    // Depend on the text, not the object: the memo makes a new object each render.
-  }, [lastGoal?.text]);
+  }, [sortedScorers, visibleScorerCount]);
 
-  // A new incident stops the clock until the manager answers.
-  useEffect(() => {
-    if (!started || !career) return;
-    const open = (career.incidents ?? []).some((i) => i.where === "match" && (i.min ?? 0) <= minute);
-    if (open) setPlaying(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [minute, started, career?.incidents?.length]);
+  const shown = useMemo(() => {
+    const empty = { possession: 50, shots: 0, onTarget: 0, chances: 0, xg: 0, corners: 0, fouls: 0, cards: 0, offsides: 0 };
+    if (!live) return [empty, { ...empty }];
+    if (atFullTime) return live.stats;
+
+    const out = [{ ...empty }, { ...empty }];
+    for (const s of visibleShots) {
+      out[s.side].shots++;
+      out[s.side].chances++;
+      out[s.side].xg += s.xg;
+      if (s.outcome === "goal" || s.outcome === "save") out[s.side].onTarget++;
+    }
+    for (const e of visible) {
+      if (e.type === "corner") out[e.side].corners++;
+      else if (e.type === "card") out[e.side].cards++;
+      else if (e.type === "offside") out[e.side].offsides++;
+    }
+    const progress = clamp((minBucket * 60) / Math.max(1, fullEndSec), 0, 1);
+    out[0].fouls = Math.round(live.stats[0].fouls * progress);
+    out[1].fouls = Math.round(live.stats[1].fouls * progress);
+    out[0].xg = Math.round(out[0].xg * 10) / 10;
+    out[1].xg = Math.round(out[1].xg * 10) / 10;
+
+    const possHome = live.possessionByMin?.[minBucket] ?? 50;
+    out[0].possession = started ? possHome : 50;
+    out[1].possession = 100 - out[0].possession;
+    return out;
+  }, [live, visibleShots, visible, minBucket, fullEndSec, atFullTime, started]);
 
   const seedNum = useMemo(() => {
     if (!live) return 0;
@@ -182,80 +550,235 @@ export default function MatchScreen() {
     return h;
   }, [live]);
 
-  if (!live) {
+  const goalEventsForPitch = useMemo(() => {
+    if (!sortedEvents.length) return [];
+    return sortedEvents
+      .filter((e) => e.type === "goal")
+      .map((e) => ({ side: e.side, sec: e.sec ?? e.min * 60 }));
+  }, [sortedEvents]);
+
+  const cardEventsForPitch = useMemo(() => {
+    if (!live) return [] as PitchCard[];
+    const homeIds = live.lineups?.home ?? career.tactics[live.home]?.lineup ?? [];
+    const awayIds = live.lineups?.away ?? career.tactics[live.away]?.lineup ?? [];
+    const subs = live.subs ?? [];
+    const out: PitchCard[] = [];
+
+    for (const e of sortedEvents) {
+      if (e.type !== "card" || !e.playerId) continue;
+      const es = e.sec ?? e.min * 60;
+      let slot =
+        typeof e.slot === "number" && e.slot >= 0
+          ? e.slot
+          : e.side === 0
+            ? homeIds.indexOf(e.playerId)
+            : awayIds.indexOf(e.playerId);
+      if (slot >= 0 && typeof e.slot !== "number" && e.side === 1) slot += 11;
+      if (slot < 0) {
+        const sub = subs.find((s) => s.inId === e.playerId && s.sec <= es);
+        if (sub) slot = sub.slot;
+      }
+      if (slot >= 0) out.push({ side: e.side, slot, sec: es, red: e.red });
+    }
+    return out;
+  }, [live, sortedEvents, career]);
+
+  const homeStarterIds = useMemo(
+    () => (live ? live.lineups?.home ?? career.tactics[live.home]?.lineup ?? [] : []),
+    [live, career],
+  );
+  const awayStarterIds = useMemo(
+    () => (live ? live.lineups?.away ?? career.tactics[live.away]?.lineup ?? [] : []),
+    [live, career],
+  );
+  const homeBenchIds = useMemo(
+    () => (live ? live.lineups?.homeBench ?? career.tactics[live.home]?.bench ?? [] : []),
+    [live, career],
+  );
+  const awayBenchIds = useMemo(
+    () => (live ? live.lineups?.awayBench ?? career.tactics[live.away]?.bench ?? [] : []),
+    [live, career],
+  );
+
+  const homePitchPlayers = useMemo(() => pitchPlayers(homeStarterIds, career), [homeStarterIds, career]);
+  const awayPitchPlayers = useMemo(() => pitchPlayers(awayStarterIds, career), [awayStarterIds, career]);
+
+  const computeSideState = (
+    side: 0 | 1,
+    startersInput: string[],
+    benchInput: string[],
+    activeSubs: typeof sortedSubs,
+    visibleEvs: MatchEvent[],
+  ) => {
+    const baseStarters = [...startersInput];
+    const usedBench = new Set<string>();
+    const subbedOff = new Set<string>();
+    const redCarded = new Set<string>();
+
+    let subsUsed = 0;
+    for (let i = 0; i < activeSubs.length; i++) {
+      const s = activeSubs[i];
+      if (s.side !== side) continue;
+      subsUsed++;
+      const idx = baseStarters.indexOf(s.outId);
+      if (idx >= 0) baseStarters[idx] = s.inId;
+      usedBench.add(s.inId);
+      subbedOff.add(s.outId);
+    }
+    for (let i = 0; i < visibleEvs.length; i++) {
+      const e = visibleEvs[i];
+      if (e.side === side && e.type === "card" && e.red && e.playerId) redCarded.add(e.playerId);
+    }
+
+    const onPitch = baseStarters.filter((id) => !redCarded.has(id));
+    const remainingBench = benchInput.filter((id) => !usedBench.has(id) && !subbedOff.has(id));
+    return { onPitch, remainingBench, subsUsed, subbedOff, redCarded };
+  };
+
+  const activeSubsUpToNow = useMemo(() => sortedSubs.slice(0, subsCount), [sortedSubs, subsCount]);
+
+  const homeMatchState = useMemo(
+    () => computeSideState(0, homeStarterIds, homeBenchIds, activeSubsUpToNow, visible),
+    [homeStarterIds, homeBenchIds, activeSubsUpToNow, visible],
+  );
+  const awayMatchState = useMemo(
+    () => computeSideState(1, awayStarterIds, awayBenchIds, activeSubsUpToNow, visible),
+    [awayStarterIds, awayBenchIds, activeSubsUpToNow, visible],
+  );
+
+  const userHome = live?.home === career.clubId;
+  const userPlaying = !!(live && (userHome || live.away === career.clubId));
+  const mySide: 0 | 1 = userHome ? 0 : 1;
+  const myMatchState = mySide === 0 ? homeMatchState : awayMatchState;
+
+  const tiredCount = useMemo(() => {
+    let count = 0;
+    const minRatio = (minBucket * 60) / Math.max(1, fullEndSec);
+    for (const id of myMatchState.onPitch) {
+      const p = career.players[id];
+      if (!p) continue;
+      const est = p.fitness - minRatio * (p.line === "GK" ? 10 : 38);
+      if (est < 62) count++;
+    }
+    return count;
+  }, [myMatchState, career, minBucket, fullEndSec]);
+
+  const feedList = useMemo(
+    () =>
+      (feedFilter === "key"
+        ? visible.filter((e) => ["goal", "penalty", "card", "woodwork", "sub", "injury", "save", "half", "full"].includes(e.type))
+        : visible
+      )
+        .slice()
+        .reverse(),
+    [visible, feedFilter],
+  );
+
+  const { goalsBy, assistsBy } = useMemo(() => {
+    const gMap = new Map<string, number>();
+    const aMap = new Map<string, number>();
+    for (const s of visibleScorers.home) {
+      gMap.set(s.playerId, (gMap.get(s.playerId) ?? 0) + 1);
+      if (s.assistId) aMap.set(s.assistId, (aMap.get(s.assistId) ?? 0) + 1);
+    }
+    for (const s of visibleScorers.away) {
+      gMap.set(s.playerId, (gMap.get(s.playerId) ?? 0) + 1);
+      if (s.assistId) aMap.set(s.assistId, (aMap.get(s.assistId) ?? 0) + 1);
+    }
+    return { goalsBy: gMap, assistsBy: aMap };
+  }, [visibleScorers]);
+
+  const handleDanger = useCallback((lvl: number) => {
+    setDangerLevel(lvl);
+    setCrowdExcitement(lvl);
+  }, []);
+
+  if (!live || !home || !away) {
     return <div className="panel p-6 text-[13px] text-[#a0a0a0]">Maç yüklenmedi. Devam düğmesine bas.</div>;
   }
 
-  // Trouble on the pitch: the game waits for one answer from the manager.
-  const openIncident = started
-    ? (career.incidents ?? []).find((i) => i.where === "match" && (i.min ?? 0) <= minute)
-    : undefined;
-
-  const home = career.clubs[live.home];
-  const away = career.clubs[live.away];
-  const visible = live.events.filter((e) => e.min <= minute);
-  const userHome = live.home === career.clubId;
-  // Real club colours, lifted a little so a dark kit still reads on grass.
-  const homeColor = readable(home.colors?.[0] ?? "#2f6fed");
-  const awayColor = readable(away.colors?.[0] ?? "#d62828");
-  const homeColor2 = readable(home.colors?.[1] ?? homeColor);
-  const awayColor2 = readable(away.colors?.[1] ?? awayColor);
   const homeT = career.tactics[live.home];
   const awayT = career.tactics[live.away];
+  const pitchPaused = !started || (!playing && !replayWindow) || atHalfTime || atFullTime || !!openIncident || subDrawerOpen;
 
-  const goalTimes = live.events
-    .filter((e) => e.type === "goal" || (e.type === "penalty" && !/kaçtı|kurtardı|auta|direğe/.test(e.text)))
-    .map((e) => ({ side: e.side, min: e.min }));
+  const clockLabel = formatClockDetailed(clockSec, halfEndSec);
+  const clockShort = formatClockShort(clockSec, halfEndSec);
+  const progressPct = calcProgress(clockSec, halfEndSec, fullEndSec);
 
   const recent = visible.filter(
     (e) =>
-      e.min > Math.max(0, minute - 12) &&
-      (e.type === "goal" || e.type === "penalty" || e.type === "save" || e.type === "miss" || e.type === "woodwork"),
+      (e.sec ?? e.min * 60) > Math.max(0, clockSec - 600) &&
+      ["goal", "penalty", "save", "miss", "woodwork"].includes(e.type),
   );
   const momentum = recent.length
     ? Math.round(((recent.filter((e) => e.side === 0).length + 1) / (recent.length + 2)) * 100)
     : 50;
 
-  const phase =
-    !started ? "Maç öncesi" : minute >= 90 ? "Maç sonu" : minute === 45 ? "İlk yarı" : minute >= 80 ? "Son dakikalar" : minute >= 46 && minute < 60 ? "İkinci yarı" : "Oynanıyor";
+  const phaseText = !started
+    ? "MAÇ ÖNCESİ"
+    : atFullTime
+      ? "MAÇ SONU"
+      : atHalfTime
+        ? "DEVRE"
+        : clockSec > halfEndSec + 2700 || (clockSec > 2700 && clockSec <= halfEndSec)
+          ? "UZATMA"
+          : secondHalfOn
+            ? "2. YARI"
+            : "1. YARI";
+
   const referee = REFEREES[seedNum % REFEREES.length];
-  const goalsBy = new Map<string, number>();
-  for (const s of live.scorers) goalsBy.set(s.playerId, (goalsBy.get(s.playerId) ?? 0) + 1);
-
   const motmPlayer = live.motm ? career.players[live.motm] : null;
+  const homeColor = kits.home.fill;
+  const awayColor = kits.away.fill;
+  const latestEvent = visible[visible.length - 1];
+  const penaltyAwardedNow =
+    started &&
+    latestEvent?.type === "penalty" &&
+    latestEvent.outcome === "awarded" &&
+    clockSec - (latestEvent.sec ?? latestEvent.min * 60) < 8;
 
-  // The engine gives the full-time stats. Show only the part already played,
-  // so the numbers grow with the clock and match the screen.
-  const k = Math.min(1, Math.max(0, minute) / 90);
-  const shown = live.stats.map((s) =>
-    minute >= 90
-      ? s
-      : {
-          ...s,
-          shots: Math.round(s.shots * k),
-          onTarget: Math.round(s.onTarget * k),
-          corners: Math.round(s.corners * k),
-          fouls: Math.round(s.fouls * k),
-          cards: Math.round(s.cards * k),
-          offsides: Math.round((s.offsides ?? 0) * k),
-          xg: Math.round(s.xg * k * 10) / 10,
-        },
-  );
+  const handleShout = (s: MatchShout) => {
+    const next = liveShout === s ? null : s;
+    setLiveShout(next);
+    applyMatchDecision({ atSec: Math.round(clockRef.current), side: mySide, shout: next });
+  };
 
-  const topRated = [...Object.entries(live.ratings.home), ...Object.entries(live.ratings.away)]
-    .map(([id, r]) => ({ p: career.players[id], r }))
-    .filter((x) => x.p)
-    .sort((a, b) => b.r - a.r)
-    .slice(0, 4);
+  const handleMentality = (m: number) => {
+    const clampedM = clamp(m, 0, 4);
+    setLiveMentality(clampedM);
+    applyMatchDecision({ atSec: Math.round(clockRef.current), side: mySide, mentality: clampedM });
+  };
+
+  const handleConfirmLiveSub = () => {
+    if (!subOutId || !subInId) return;
+    applyMatchDecision({
+      atSec: Math.round(clockRef.current),
+      side: mySide,
+      outId: subOutId,
+      inId: subInId,
+    });
+    setSubOutId("");
+    setSubInId("");
+    setSubDrawerOpen(false);
+  };
+
+  const openGoalReplay = (goalSec: number, label: string) => {
+    setGoalBanner(null);
+    setReplayWindow({
+      start: Math.max(0, goalSec - 6.5),
+      end: Math.min(fullEndSec, goalSec + 2.4),
+      label,
+    });
+  };
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-2.5">
       {openIncident &&
         createPortal(
           <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-black/85 p-4 pt-[8vh]">
             <div className="w-full max-w-[520px]">
               <div className="mb-2 flex items-center justify-between">
-                <span className="label">Maç içi olay · {minute}'</span>
+                <span className="label">Maç içi olay · {clockShort}</span>
                 <span className="text-[10px] text-[#e0c15a]">Kararını bekliyor, saat durdu</span>
               </div>
               <IncidentPanel only="match" />
@@ -263,723 +786,1142 @@ export default function MatchScreen() {
           </div>,
           document.body,
         )}
-            <div className="panel relative overflow-hidden !rounded-[24px]">
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-[3px]">
-          <div className="flex-1" style={{ background: `linear-gradient(90deg, ${homeColor}, ${withAlpha(homeColor, 0)})` }} />
-          <div className="flex-1" style={{ background: `linear-gradient(90deg, ${withAlpha(awayColor, 0)}, ${awayColor})` }} />
-        </div>
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-44"
-          style={{
-            background: `radial-gradient(820px 210px at 20% -60px, ${withAlpha(homeColor, 0.22)}, transparent 70%), radial-gradient(820px 210px at 80% -60px, ${withAlpha(awayColor, 0.22)}, transparent 70%)`,
-          }}
-        />
 
-        <div className="relative flex items-center gap-2 px-3 pb-3 pt-5 sm:gap-6 sm:px-7">
-          <div className="flex flex-1 items-center justify-end gap-3">
-            <div className="min-w-0 text-right">
-              <div className="truncate text-[12.5px] font-semibold tracking-tight text-white sm:text-[17px]">{home.name}</div>
-              <div className="mt-0.5 truncate text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a]">
-                Ev · {homeT.formation}
+      {/* ── Main Cinema Broadcast Layout ── */}
+      <div className="grid gap-3 xl:grid-cols-[1fr_340px] xl:items-start">
+        <div className="space-y-2">
+          {/* 3D Cinema Stadium Stage with Floating TV Broadcast Scorebug */}
+          <div className="panel overflow-hidden">
+            <div className="relative h-[min(70vh,620px)] min-h-[390px] w-full bg-[#04080f]">
+              <Pitch2D
+                replay={live.replay ?? null}
+                clockRef={replayWindow ? replayClockRef : clockRef}
+                events={live.events}
+                goals={goalEventsForPitch}
+                subs={live.subs}
+                cards={cardEventsForPitch}
+                homePlayers={homePitchPlayers}
+                awayPlayers={awayPitchPlayers}
+                allPlayers={career.players}
+                kits={kits}
+                homeColor={homeColor}
+                awayColor={awayColor}
+                homeName={home.name}
+                awayName={away.name}
+                camera={camera}
+                showAllNames={showAllNames}
+                fastForwarding={fastForwarding}
+                isGoalReplay={!!replayWindow}
+                paused={pitchPaused}
+                halfSec={halfEndSec}
+                onDangerChange={handleDanger}
+              />
+
+              {/* Top-Left Floating Broadcast Scorebug + Live Hype Alert */}
+              <div className="pointer-events-none absolute left-2.5 top-2.5 z-10 flex flex-col gap-1 sm:left-3.5 sm:top-3.5">
+                <div className="pointer-events-auto flex items-center border border-white/20 bg-[#06090b]/94 shadow-lg">
+                  <div className="h-full w-1 self-stretch" style={{ background: homeColor }} />
+                  <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+                    <Crest club={home} size={20} />
+                    <span className="max-w-[90px] truncate text-[11.5px] font-bold tracking-tight text-white sm:max-w-[130px]">
+                      {shortName(home.name)}
+                    </span>
+                  </div>
+
+                  <div key={popKey} className="score-pop display num flex items-center gap-1.5 border-x border-white/15 bg-white/[0.06] px-2.5 py-1 text-[20px] leading-none text-white">
+                    <span>{score[0]}</span>
+                    <span className="text-[12px] text-white/40">:</span>
+                    <span>{score[1]}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+                    <span className="max-w-[90px] truncate text-[11.5px] font-bold tracking-tight text-white sm:max-w-[130px]">
+                      {shortName(away.name)}
+                    </span>
+                    <Crest club={away} size={20} />
+                  </div>
+                  <div className="h-full w-1 self-stretch" style={{ background: awayColor }} />
+
+                  <div className="flex items-center gap-1.5 border-l border-white/15 px-2.5 py-1.5">
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        started && playing && !atHalfTime && !atFullTime ? "live-dot bg-[#34d399]" : "bg-white/30"
+                      }`}
+                    />
+                    <span className="num text-[11px] font-bold text-white">{clockLabel}</span>
+                    <span className="hidden text-[8.5px] font-semibold uppercase tracking-[0.14em] text-white/60 sm:inline">
+                      {phaseText}
+                    </span>
+                  </div>
+
+                  {started && playing && !fastForwarding && !atHalfTime && !atFullTime && (penaltyAwardedNow || dangerLevel >= 0.78) && (
+                    <div className="hype-pulse border-l border-red-400/50 bg-red-600/85 px-2 py-1.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-white">
+                      {penaltyAwardedNow ? "PENALTI!" : "TEHLİKE!"}
+                    </div>
+                  )}
+                </div>
+
+                {(visibleScorers.home.length > 0 || visibleScorers.away.length > 0) && (
+                  <div className="flex flex-wrap gap-x-3 border border-white/10 bg-[#06090b]/90 px-2.5 py-1 text-[9.5px] text-white/80">
+                    {visibleScorers.home.map((s, idx) => (
+                      <span key={`hs-${idx}`} className="num">
+                        ⚽ {shortName(career.players[s.playerId]?.name ?? "")} {s.min}'{s.penalty ? " (P)" : ""}
+                      </span>
+                    ))}
+                    {visibleScorers.away.map((s, idx) => (
+                      <span key={`as-${idx}`} className="num text-white/65">
+                        ⚽ {shortName(career.players[s.playerId]?.name ?? "")} {s.min}'{s.penalty ? " (P)" : ""}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
-            <div className="relative shrink-0">
-              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: withAlpha(homeColor, 0.4) }} />
-              <Crest club={home} size={52} />
-            </div>
-          </div>
 
-          <div className="shrink-0 text-center">
-            <div key={popKey} className="score-pop display num flex items-baseline justify-center gap-2 text-[38px] font-extrabold leading-none text-white sm:text-[44px]">
-              <span>{score[0]}</span>
-              <span className="text-[20px] font-medium text-[#4a4a4a]">:</span>
-              <span>{score[1]}</span>
-            </div>
-            <div className="num mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-black/35 px-3 py-1 text-[10.5px] font-semibold text-[#d0d0d0]">
-              {minute >= 90 || minute === 45 || !started ? (
-                phase
-              ) : (
-                <>
-                  <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-[#e8e8e8]" />
-                  {minute}' · {phase}
-                </>
+              {/* Top-Right Live Replay / Slow-Mo / Possession + xG Pill */}
+              <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1.5 sm:right-3.5 sm:top-3.5">
+                {replayWindow ? (
+                  <div className="flex items-center gap-2 border border-red-400/50 bg-[#06090b]/94 px-3 py-1">
+                    <span className="live-dot h-1.5 w-1.5 rounded-full bg-red-500" />
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-white">
+                      GOL TEKRARI · 0.65× · {replayWindow.label}
+                    </span>
+                    <button
+                      onClick={() => setReplayWindow(null)}
+                      className="ml-1 border border-white/25 bg-white/10 px-2 py-0.5 text-[9.5px] font-semibold text-white hover:bg-white/20"
+                    >
+                      Canlıya dön
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {started && fastForwarding && playing && (
+                      <div className="pointer-events-none flex items-center gap-1.5 border border-white/15 bg-[#06090b]/90 px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-white/85">
+                        <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
+                        Sonraki atak…
+                      </div>
+                    )}
+                    {started && slowMoActive && playing && (
+                      <div className="pointer-events-none border border-amber-400/45 bg-amber-950/92 px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-amber-200">
+                        Ağır Çekim · 0.65×
+                      </div>
+                    )}
+                    {started && !atHalfTime && !atFullTime && (
+                      <div className="pointer-events-none hidden items-center gap-2 border border-white/15 bg-[#06090b]/92 px-2.5 py-1 text-[10px] text-white/85 sm:flex">
+                        <span className="num font-semibold">%{shown[0].possession}</span>
+                        <span className="text-white/25">|</span>
+                        <span className="num text-[9.5px] text-white/75">
+                          xG {shown[0].xg.toFixed(1)} – {shown[1].xg.toFixed(1)}
+                        </span>
+                        <span className="text-white/25">|</span>
+                        <span className="num font-semibold">%{shown[1].possession}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Bottom Broadcast Lower-Third Commentary Ticker */}
+              {started && latestEvent && !goalBanner && !replayWindow && !atHalfTime && !atFullTime && (
+                <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 flex justify-center">
+                  <div
+                    key={`${latestEvent.sec ?? latestEvent.min}-${latestEvent.type}-${visible.length}`}
+                    className="ticker-slide flex max-w-[660px] items-center gap-2 border border-white/18 bg-[#06090b]/94 px-3 py-1.5 shadow-xl"
+                  >
+                    <span
+                      className="num shrink-0 px-1.5 py-[1px] text-[9.5px] font-bold"
+                      style={{
+                        background: latestEvent.side === 0 ? homeColor : awayColor,
+                        color: latestEvent.side === 0 ? kits.home.text : kits.away.text,
+                      }}
+                    >
+                      {formatEventMin(latestEvent)}
+                    </span>
+                    <span className="truncate text-[11.5px] font-medium text-white">{latestEvent.text}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Paused Badge */}
+              {started && !playing && !atHalfTime && !atFullTime && !goalBanner && !replayWindow && !subDrawerOpen && !openIncident && (
+                <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+                  <div className="pop-in flex items-center gap-2 border border-white/25 bg-black/82 px-4 py-1.5 backdrop-blur-sm">
+                    <Icon name="pause" size={11} className="text-white" />
+                    <span className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-white/90">Duraklatıldı</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Pre-Match Kickoff Overlay */}
+              {!started && (
+                <div className="absolute inset-0 z-20 grid place-items-center bg-[#05080b]/82 p-4 backdrop-blur-[2px]">
+                  <div className="pop-in w-full max-w-[460px] border border-white/18 bg-[#090c0e]/95 p-6 text-center shadow-2xl">
+                    <div className="label">Canlı Yayın · Maç Önü</div>
+                    <div className="mt-4 flex items-center justify-center gap-6">
+                      <div className="w-[125px] text-center">
+                        <Crest club={home} size={46} />
+                        <div className="mt-2 truncate text-[13px] font-semibold text-white">{home.name}</div>
+                        <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">{homeT.formation}</div>
+                      </div>
+                      <div className="display text-[20px] text-white/35">v</div>
+                      <div className="w-[125px] text-center">
+                        <Crest club={away} size={46} />
+                        <div className="mt-2 truncate text-[13px] font-semibold text-white">{away.name}</div>
+                        <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">{awayT.formation}</div>
+                      </div>
+                    </div>
+                    <div className="mt-4 text-[11px] text-[#9a9a9a]">
+                      {home.stadium || home.name} · Hakem {referee} · {fmtDate(career.date)}
+                    </div>
+                    <button
+                      className="btn btn-primary mt-5 w-full sm:w-auto sm:px-9"
+                      onClick={() => {
+                        setStarted(true);
+                        setPlaying(true);
+                      }}
+                    >
+                      <Icon name="play" size={12} /> Maçı başlat
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Champions-League Angled Broadcast GOL! Banner (delayed 850ms so shot + net ripple hit first!) */}
+              {goalBanner && started && !replayWindow && (
+                <div className="pointer-events-none absolute inset-x-3 bottom-4 z-20 flex justify-center sm:inset-x-6">
+                  <div className="goal-slash pointer-events-auto relative flex w-full max-w-[560px] items-center gap-3.5 border border-white/25 bg-[#06090b]/96 px-4 py-3 shadow-2xl">
+                    <div
+                      className="absolute inset-y-0 left-0 w-2"
+                      style={{ background: goalBanner.side === 0 ? homeColor : awayColor }}
+                    />
+                    <div className="pl-2">
+                      <Crest club={goalBanner.side === 0 ? home : away} size={34} />
+                    </div>
+                    <div>
+                      <div className="text-[9px] font-bold uppercase tracking-[0.22em] text-white/65">
+                        {goalBanner.side === 0 ? home.name : away.name}
+                      </div>
+                      <div className="display text-[30px] leading-none text-white sm:text-[34px]">GOL!</div>
+                    </div>
+                    <div className="h-9 w-px bg-white/15" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-bold text-white">
+                        {goalBanner.scorer || "Gol"}
+                        {goalBanner.assist ? <span className="font-normal text-white/65"> · asist {goalBanner.assist}</span> : ""}
+                      </div>
+                      <div className="truncate text-[10.5px] text-white/75">{goalBanner.text}</div>
+                    </div>
+                    <div className="display num shrink-0 border-l border-white/15 pl-3 text-[26px] text-white">
+                      {goalBanner.score[0]}–{goalBanner.score[1]}
+                    </div>
+                    {live.replay && (
+                      <button
+                        onClick={() => openGoalReplay(goalBanner.sec, `${goalBanner.score[0]}-${goalBanner.score[1]}`)}
+                        className="shrink-0 border border-white/30 bg-white/12 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-white/25"
+                      >
+                        Tekrar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Half-Time Tactical Modal */}
+              {atHalfTime && !goalBanner && !replayWindow && (
+                <div className="absolute inset-0 z-20 grid place-items-center overflow-y-auto bg-black/82 p-3 backdrop-blur-[2px]">
+                  <div className="pop-in w-full max-w-[540px] border border-white/18 bg-[#0b0d0c]/96 p-4">
+                    <div className="flex items-baseline justify-between border-b border-white/10 pb-2.5">
+                      <div>
+                        <div className="label">İlk yarı sona erdi · 45+{live.halfAddedTime ?? 1}</div>
+                        <div className="display num mt-0.5 text-2xl text-white">
+                          {home.name} {score[0]} – {score[1]} {away.name}
+                        </div>
+                      </div>
+                      <span className="text-[9.5px] uppercase tracking-[0.16em] text-[#8a8a8a]">Devre arası</span>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-4 gap-1.5 border border-white/10 bg-white/[0.02] px-2.5 py-2 text-center text-[10.5px]">
+                      <div>
+                        <div className="text-[8.5px] uppercase text-[#8a8a8a]">Top</div>
+                        <div className="num font-semibold text-white">%{shown[0].possession} – %{shown[1].possession}</div>
+                      </div>
+                      <div>
+                        <div className="text-[8.5px] uppercase text-[#8a8a8a]">Şut</div>
+                        <div className="num font-semibold text-white">{shown[0].shots} – {shown[1].shots}</div>
+                      </div>
+                      <div>
+                        <div className="text-[8.5px] uppercase text-[#8a8a8a]">İsabet</div>
+                        <div className="num font-semibold text-white">{shown[0].onTarget} – {shown[1].onTarget}</div>
+                      </div>
+                      <div>
+                        <div className="text-[8.5px] uppercase text-[#8a8a8a]">xG</div>
+                        <div className="num font-semibold text-white">{shown[0].xg} – {shown[1].xg}</div>
+                      </div>
+                    </div>
+
+                    <div className="mt-3">
+                      <div className="label mb-1">Devre arası konuşması</div>
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                        {(
+                          [
+                            ["push", "Yüklenin", "Hücuma çık"],
+                            ["press", "Baskı kurun", "Önde bas"],
+                            ["calm", "Sakin kalın", "Pas & kontrol"],
+                            ["hold", "Skoru koru", "Defansif düzen"],
+                          ] as [MatchShout, string, string][]
+                        ).map(([k, title, sub]) => (
+                          <button
+                            key={k}
+                            onClick={() => setHalfPlan((p) => ({ ...p, shout: k }))}
+                            className={`border px-2 py-2 text-left transition ${
+                              halfPlan.shout === k
+                                ? "border-white/75 bg-white/[0.12] text-white"
+                                : "border-white/10 text-[#b4b4b4] hover:bg-white/[0.05]"
+                            }`}
+                          >
+                            <div className="text-[11px] font-semibold">{title}</div>
+                            <div className="text-[9px] text-[#8a8a8a]">{sub}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {userPlaying && (
+                      <>
+                        <div className="mt-3 flex items-center justify-between gap-2">
+                          <span className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                            Zihniyet · <span className="text-white">{MENTALITIES[halfPlan.mentality ?? liveMentality]}</span>
+                          </span>
+                          <div className="seg">
+                            {MENTALITIES.map((label, mIdx) => (
+                              <button
+                                key={label}
+                                data-active={(halfPlan.mentality ?? liveMentality) === mIdx}
+                                onClick={() => setHalfPlan((p) => ({ ...p, mentality: mIdx }))}
+                                className="seg-item text-[10px]"
+                                title={label}
+                              >
+                                {mIdx + 1}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {myMatchState.subsUsed < 5 && myMatchState.remainingBench.length > 0 && (
+                          <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+                            <label className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                              Çıkan oyuncu ({myMatchState.subsUsed}/5)
+                              <select
+                                className="mt-1 w-full"
+                                value={halfPlan.outId ?? ""}
+                                onChange={(e) => setHalfPlan((p) => ({ ...p, outId: e.target.value || undefined }))}
+                              >
+                                <option value="">Değişiklik yok</option>
+                                {myMatchState.onPitch.map((id) => (
+                                  <option key={id} value={id}>
+                                    {career.players[id]?.name ?? id} ({career.players[id]?.pos})
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                              Giren oyuncu
+                              <select
+                                className="mt-1 w-full"
+                                value={halfPlan.inId ?? ""}
+                                onChange={(e) => setHalfPlan((p) => ({ ...p, inId: e.target.value || undefined }))}
+                              >
+                                <option value="">—</option>
+                                {myMatchState.remainingBench.map((id) => (
+                                  <option key={id} value={id}>
+                                    {career.players[id]?.name ?? id} ({career.players[id]?.pos} · GÜÇ {career.players[id]?.ca})
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    <button
+                      className="btn btn-primary mt-3.5 w-full"
+                      onClick={() => {
+                        const chosenMent = halfPlan.mentality ?? liveMentality;
+                        setLiveShout(halfPlan.shout);
+                        setLiveMentality(chosenMent);
+                        secondHalf({
+                          outId: halfPlan.outId,
+                          inId: halfPlan.inId,
+                          shout: halfPlan.shout,
+                          mentality: chosenMent,
+                        });
+                        setSecondHalfOn(true);
+                        setHalfPlan({ shout: "push", mentality: chosenMent });
+                        setPlaying(true);
+                      }}
+                    >
+                      İkinci yarıyı başlat <Icon name="arrowRight" size={12} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Full-Time Modal */}
+              {atFullTime && settled && !replayWindow && (
+                <div className="absolute inset-0 z-20 grid place-items-center bg-black/80 p-4 backdrop-blur-[2px]">
+                  <div className="pop-in w-full max-w-[460px] border border-white/18 bg-[#0b0d0c]/96 px-6 py-5 text-center shadow-2xl">
+                    <div className="label">Maç sonu · 90+{live.addedTime}</div>
+                    <div className="display num mt-1 text-3xl text-white">
+                      {home.name} {score[0]} – {score[1]} {away.name}
+                    </div>
+                    <div className="mt-1 text-[11.5px] font-medium text-[#b4b4b4]">
+                      {userPlaying
+                        ? (userHome ? score[0] > score[1] : score[1] > score[0])
+                          ? "Galibiyet!"
+                          : score[0] === score[1]
+                            ? "Beraberlik"
+                            : "Mağlubiyet"
+                        : "Karşılaşma tamamlandı"}
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-3 gap-1.5 border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10.5px]">
+                      <div>
+                        <div className="text-[8.5px] uppercase text-[#8a8a8a]">Topla Oynama</div>
+                        <div className="num font-semibold text-white">%{shown[0].possession} – %{shown[1].possession}</div>
+                      </div>
+                      <div>
+                        <div className="text-[8.5px] uppercase text-[#8a8a8a]">Şut (İsabet)</div>
+                        <div className="num font-semibold text-white">
+                          {shown[0].shots}({shown[0].onTarget}) – {shown[1].shots}({shown[1].onTarget})
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[8.5px] uppercase text-[#8a8a8a]">Beklenen Gol</div>
+                        <div className="num font-semibold text-white">{shown[0].xg} – {shown[1].xg}</div>
+                      </div>
+                    </div>
+
+                    {motmPlayer && (
+                      <div className="mt-3 inline-flex items-center gap-2 border border-white/15 bg-white/[0.04] px-3 py-1.5">
+                        <Icon name="starFilled" size={11} className="text-[#e8c445]" />
+                        <span className="text-[9.5px] uppercase tracking-[0.12em] text-[#9a9a9a]">Maçın adamı</span>
+                        <span className="text-[12px] font-semibold text-white">{motmPlayer.name}</span>
+                        <span className="num text-[11px] font-bold text-[#e8e8e8]">
+                          {(live.ratings.home[motmPlayer.id] ?? live.ratings.away[motmPlayer.id])?.toFixed(1)}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="mt-4">
+                      <button className="btn btn-primary w-full sm:w-auto sm:px-8" onClick={endMatch}>
+                        Devam <Icon name="arrowRight" size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Live Substitution Modal */}
+              {subDrawerOpen && userPlaying && (
+                <div className="absolute inset-0 z-30 grid place-items-center bg-black/84 p-3 backdrop-blur-[2px]">
+                  <div className="pop-in w-full max-w-[500px] border border-white/18 bg-[#0b0d0c]/96 p-4">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                      <div>
+                        <div className="label">Oyuncu değişikliği · {clockShort}</div>
+                        <div className="text-[12px] text-[#b8b8b8]">Kalan hak: {5 - myMatchState.subsUsed} / 5</div>
+                      </div>
+                      <button className="btn btn-ghost !px-2 !py-1" onClick={() => setSubDrawerOpen(false)}>
+                        <Icon name="x" size={13} />
+                      </button>
+                    </div>
+
+                    {myMatchState.subsUsed >= 5 ? (
+                      <div className="py-6 text-center text-[12px] text-[#9a9a9a]">Tüm değişiklik hakları kullanıldı.</div>
+                    ) : myMatchState.remainingBench.length === 0 ? (
+                      <div className="py-6 text-center text-[12px] text-[#9a9a9a]">Yedek kulübesinde uygun oyuncu kalmadı.</div>
+                    ) : (
+                      <>
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <div>
+                            <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#8a8a8a]">Sahadan çıkan</div>
+                            <div className="max-h-[210px] space-y-1 overflow-y-auto pr-1">
+                              {myMatchState.onPitch.map((id) => {
+                                const p = career.players[id];
+                                if (!p) return null;
+                                const estStam = Math.max(25, Math.round(p.fitness - (clockSec / fullEndSec) * (p.line === "GK" ? 10 : 38)));
+                                return (
+                                  <button
+                                    key={id}
+                                    onClick={() => setSubOutId(id)}
+                                    className={`flex w-full items-center justify-between border px-2.5 py-1.5 text-left text-[11px] transition ${
+                                      subOutId === id ? "border-white/80 bg-white/15 text-white" : "border-white/10 text-[#d0d0d0] hover:bg-white/[0.05]"
+                                    }`}
+                                  >
+                                    <span className="truncate">
+                                      <span className="num mr-1 text-[9.5px] text-[#888]">{p.pos}</span>
+                                      {p.name}
+                                    </span>
+                                    <span className={`num ml-1 text-[10px] ${estStam < 62 ? "text-[#f87171]" : "text-[#9a9a9a]"}`}>%{estStam}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="mb-1 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-[#8a8a8a]">Oyuna giren</div>
+                            <div className="max-h-[210px] space-y-1 overflow-y-auto pr-1">
+                              {myMatchState.remainingBench.map((id) => {
+                                const p = career.players[id];
+                                if (!p) return null;
+                                return (
+                                  <button
+                                    key={id}
+                                    onClick={() => setSubInId(id)}
+                                    className={`flex w-full items-center justify-between border px-2.5 py-1.5 text-left text-[11px] transition ${
+                                      subInId === id ? "border-white/80 bg-white/15 text-white" : "border-white/10 text-[#d0d0d0] hover:bg-white/[0.05]"
+                                    }`}
+                                  >
+                                    <span className="truncate">
+                                      <span className="num mr-1 text-[9.5px] text-[#888]">{p.pos}</span>
+                                      {p.name}
+                                    </span>
+                                    <span className="num ml-1 text-[10px] font-semibold text-white">{p.ca}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          className="btn btn-primary mt-3 w-full"
+                          disabled={!subOutId || !subInId}
+                          onClick={handleConfirmLiveSub}
+                        >
+                          Değişikliği onayla
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
-          </div>
 
-          <div className="flex flex-1 items-center gap-3">
-            <div className="relative shrink-0">
-              <div className="absolute inset-0 -z-10 rounded-2xl blur-xl" style={{ background: withAlpha(awayColor, 0.4) }} />
-              <Crest club={away} size={52} />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-[12.5px] font-semibold tracking-tight text-white sm:text-[17px]">{away.name}</div>
-              <div className="mt-0.5 truncate text-[9.5px] uppercase tracking-[0.16em] text-[#9a9a9a]">
-                Deplasman · {awayT.formation}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="relative px-4 pb-3 sm:px-7">
-          <div className="relative h-[5px] w-full overflow-hidden rounded-full bg-white/[0.055]">
-            <div
-              className="h-full rounded-full transition-[width] duration-700"
-              style={{
-                width: `${momentum}%`,
-                background: `linear-gradient(90deg, ${withAlpha(homeColor, 0.75)}, ${homeColor})`,
-                boxShadow: `0 0 12px ${withAlpha(homeColor, 0.45)}`,
-              }}
-            />
-          </div>
-          <div className="mt-1.5 flex justify-between text-[9px] uppercase tracking-[0.14em] text-[#7e7e7e]">
-            <span>Momentum</span>
-            <span className="num">%{momentum}</span>
-          </div>
-        </div>
-
-        <div
-          className="relative flex justify-center border-t border-white/[0.06] p-2 sm:p-3 lg:h-[min(64vh,600px)]"
-          style={{ background: "radial-gradient(120% 100% at 50% 0%, #0d1712, #04070600)" }}
-        >
-          <div
-            className="w-full overflow-hidden rounded-[18px] ring-1 ring-black/50 lg:h-full lg:w-auto"
-            style={{ aspectRatio: "105 / 68", maxHeight: "min(64vh, 600px)" }}
-          >
-            <Pitch2D
-              replay={live.replay ?? null}
-              clockRef={clockRef}
-              goals={goalTimes}
-              homePlayers={pitchPlayers(homeT.lineup, career)}
-              awayPlayers={pitchPlayers(awayT.lineup, career)}
-              homeColor={homeColor}
-              awayColor={awayColor}
-              homeAccent={homeColor2}
-              awayAccent={awayColor2}
-            />
-          </div>
-
-          {replayOn && (
-            <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full border border-white/25 bg-black/70 px-2.5 py-1 backdrop-blur sm:left-5 sm:top-5">
-              <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
-              <span className="text-[9.5px] font-bold uppercase tracking-[0.2em] text-white">Tekrar</span>
-            </div>
-          )}
-
-          {started && visible.length > 0 && !flash && !replayOn && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 sm:inset-x-6">
-              <div
-                key={`${visible[visible.length - 1].min}-${visible[visible.length - 1].type}`}
-                className="pop-in flex items-center gap-2 rounded-lg border border-white/15 bg-black/65 px-2.5 py-1.5 backdrop-blur-[3px]"
-              >
+            {/* Interactive Timeline (clickable goal dots jump to replay!) + Transport Bar */}
+            <div className="border-t border-white/[0.08] px-3 pb-2.5 pt-2 sm:px-4">
+              <div className="relative h-6">
+                <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 bg-white/10" />
+                <div
+                  className="absolute left-0 top-1/2 h-[2px] -translate-y-1/2"
+                  style={{ width: `${progressPct}%`, background: homeColor }}
+                />
+                {visible
+                  .filter((e) => e.type === "goal" || e.type === "card" || e.type === "sub" || (e.type === "penalty" && e.outcome === "awarded"))
+                  .map((e, i) => {
+                    const es = e.sec ?? e.min * 60;
+                    const left = `${calcProgress(es, halfEndSec, fullEndSec)}%`;
+                    if (e.type === "card") {
+                      return (
+                        <span
+                          key={`tm-${i}`}
+                          title={`${formatEventMin(e)} · ${e.text}`}
+                          className="absolute top-1/2 h-2.5 w-[5px] -translate-x-1/2 -translate-y-1/2"
+                          style={{ left, background: e.red ? "#ef4444" : "#facc15" }}
+                        />
+                      );
+                    }
+                    if (e.type === "sub") {
+                      return (
+                        <span
+                          key={`tm-${i}`}
+                          title={`${formatEventMin(e)} · ${e.text}`}
+                          className="absolute top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 bg-[#6ee7b7]/80"
+                          style={{ left }}
+                        />
+                      );
+                    }
+                    if (e.type === "goal") {
+                      return (
+                        <button
+                          key={`tm-${i}`}
+                          onClick={() => live.replay && openGoalReplay(es, `${e.score[0]}-${e.score[1]}`)}
+                          title={`Gol tekrarını izle · ${formatEventMin(e)} ${e.text}`}
+                          className="absolute h-3 w-3 -translate-x-1/2 rounded-full transition hover:scale-125"
+                          style={{
+                            left,
+                            top: e.side === 0 ? "calc(50% - 13px)" : "calc(50% + 4px)",
+                            background: e.side === 0 ? homeColor : awayColor,
+                            boxShadow: "0 0 0 1.5px #ffffff",
+                          }}
+                        />
+                      );
+                    }
+                    return (
+                      <span
+                        key={`tm-${i}`}
+                        title={`${formatEventMin(e)} · ${e.text}`}
+                        className="absolute h-2 w-2 -translate-x-1/2 rounded-full"
+                        style={{
+                          left,
+                          top: e.side === 0 ? "calc(50% - 10px)" : "calc(50% + 4px)",
+                          background: e.side === 0 ? homeColor : awayColor,
+                        }}
+                      />
+                    );
+                  })}
                 <span
-                  className="num shrink-0 rounded px-1 text-[9.5px] font-bold text-white"
-                  style={{ background: withAlpha(visible[visible.length - 1].side === 0 ? homeColor : awayColor, 0.8) }}
-                >
-                  {visible[visible.length - 1].min}'
-                </span>
-                <span className="truncate text-[11px] text-white/90">{visible[visible.length - 1].text}</span>
+                  className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#0a0a0a]"
+                  style={{ left: `${progressPct}%` }}
+                />
               </div>
-            </div>
-          )}
 
-          {started && !playing && minute < 90 && minute !== 45 && !flash && (
-            <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
-              <div className="pop-in flex items-center gap-2 rounded-full border border-white/20 bg-black/70 px-4 py-2 backdrop-blur">
-                <Icon name="pause" size={12} className="text-white" />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/85">Duraklatıldı</span>
+              <div className="mb-1.5 flex justify-between text-[8.5px] uppercase tracking-[0.16em] text-white/30">
+                <span className="num">0'</span>
+                <span className="num">45'</span>
+                <span className="num">90'</span>
               </div>
-            </div>
-          )}
 
-          {!started && (
-            <div className="absolute inset-2 grid place-items-center rounded-[18px] bg-[#060606]/85 backdrop-blur-[3px] sm:inset-3">
-              <div className="pop-in max-w-[440px] px-6 text-center">
-                <div className="label">Maç öncesi · {live.addedTime > 0 ? "Hazır" : "Hazır"}</div>
-                <div className="mt-2 flex items-center justify-center gap-5">
-                  <div className="text-center">
-                    <Crest club={home} size={44} />
-                    <div className="mt-1.5 max-w-[120px] truncate text-[12px] font-semibold text-white">{home.name}</div>
-                    <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#9a9a9a]">{homeT.formation}</div>
-                  </div>
-                  <div className="display text-[16px] font-bold text-[#6e6e6e]">VS</div>
-                  <div className="text-center">
-                    <Crest club={away} size={44} />
-                    <div className="mt-1.5 max-w-[120px] truncate text-[12px] font-semibold text-white">{away.name}</div>
-                    <div className="text-[9.5px] uppercase tracking-[0.12em] text-[#9a9a9a]">{awayT.formation}</div>
-                  </div>
-                </div>
-                <div className="mt-3 text-[11.5px] text-[#a6a6a6]">
-                  {home.stadium || home.name} · Hakem {referee}
-                </div>
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <button
-                  className="btn btn-primary mt-4"
+                  className="btn btn-ghost !px-3 !py-1.5"
                   onClick={() => {
-                    setStarted(true);
-                    setPlaying(true);
+                    if (replayWindow) {
+                      setReplayWindow(null);
+                      return;
+                    }
+                    if (!started) {
+                      setStarted(true);
+                      setPlaying(true);
+                    } else {
+                      setPlaying((p) => !p);
+                    }
+                  }}
+                  disabled={atFullTime || atHalfTime}
+                  title={playing ? "Duraklat (Space)" : "Devam (Space)"}
+                >
+                  <Icon name={playing ? "pause" : "play"} size={12} />
+                </button>
+
+                <div className="seg">
+                  {[1, 2, 4, 8].map((s) => (
+                    <button key={s} data-active={speed === s} onClick={() => setSpeed(s)} className="seg-item num !px-2.5 !py-1">
+                      {s}×
+                    </button>
+                  ))}
+                </div>
+
+                <div className="seg">
+                  <button data-active={viewMode === "highlights"} onClick={() => setViewMode("highlights")} className="seg-item !px-2.5 !py-1">
+                    Önemli anlar
+                  </button>
+                  <button data-active={viewMode === "full"} onClick={() => setViewMode("full")} className="seg-item !px-2.5 !py-1">
+                    Tam maç
+                  </button>
+                </div>
+
+                <div className="seg">
+                  <button data-active={camera === "broadcast"} onClick={() => setCamera("broadcast")} className="seg-item !px-2.5 !py-1" title="Kamera (C)">
+                    Yayın
+                  </button>
+                  <button data-active={camera === "dynamic"} onClick={() => setCamera("dynamic")} className="seg-item !px-2.5 !py-1" title="Aksiyon kamerası (C)">
+                    Dinamik
+                  </button>
+                  <button data-active={camera === "tactical"} onClick={() => setCamera("tactical")} className="seg-item !px-2.5 !py-1" title="Genel bakış (C)">
+                    Taktik
+                  </button>
+                </div>
+
+                <button
+                  className={`btn !px-2.5 !py-1 text-[10.5px] ${showAllNames ? "btn-primary" : "btn-ghost"}`}
+                  onClick={() => setShowAllNames((v) => !v)}
+                  title="Sahadaki tüm oyuncu isimlerini göster"
+                >
+                  İsimler
+                </button>
+
+                <button
+                  className="btn btn-ghost !px-2.5 !py-1"
+                  title={mute ? "Sesi aç" : "Sesi kapat"}
+                  onClick={() => {
+                    const next = !mute;
+                    setMute(next);
+                    setMuted(next);
+                    if (!next) unlockAudio();
                   }}
                 >
-                  <Icon name="play" size={12} /> Maçı başlat
+                  <Icon name={mute ? "x" : "bell"} size={12} />
+                </button>
+
+                <button
+                  className="btn btn-ghost ml-auto !px-2.5 !py-1 text-[10.5px]"
+                  onClick={() => {
+                    setReplayWindow(null);
+                    setGoalBanner(null);
+                    if (!started) setStarted(true);
+                    const target = !secondHalfOn && clockSec < halfEndSec ? halfEndSec : fullEndSec;
+                    lastAudioSecRef.current = target;
+                    clockRef.current = target;
+                    setClockSec(target);
+                    if (target >= fullEndSec) setSecondHalfOn(true);
+                    setPlaying(false);
+                  }}
+                >
+                  {!secondHalfOn && clockSec < halfEndSec ? "Devreye geç" : "Sonuca geç"} <Icon name="skip" size={10} />
                 </button>
               </div>
             </div>
-          )}
 
-          {flash && started && (
-            <div className="pointer-events-none absolute inset-2 grid place-items-center overflow-hidden rounded-[18px] sm:inset-3">
-              <div className="goal-flash absolute inset-0 bg-black/55" />
-              <div className="goal-flash relative px-4 text-center">
-                <div
-                  className="mx-auto max-w-[520px] rounded-[22px] border px-8 py-5 backdrop-blur-[3px]"
-                  style={{
-                    borderColor: withAlpha(flashSide === 0 ? homeColor : awayColor, 0.8),
-                    background: `linear-gradient(180deg, ${withAlpha(
-                      flashSide === 0 ? homeColor : awayColor,
-                      0.35,
-                    )}, rgba(4,6,5,0.9))`,
-                    boxShadow: `0 0 60px ${withAlpha(flashSide === 0 ? homeColor : awayColor, 0.45)}`,
-                  }}
-                >
-                  <div className="text-[9px] font-semibold uppercase tracking-[0.3em] text-white/75">
-                    {flashSide === 0 ? home.name : away.name} attı
-                  </div>
-                  <div
-                    className="display mt-1 text-[56px] font-extrabold leading-none tracking-tight text-white sm:text-[70px]"
-                    style={{ textShadow: "0 3px 20px rgba(0,0,0,0.9)" }}
-                  >
-                    GOL!
-                  </div>
-                  <div className="goal-score display num mt-1 text-[24px] font-bold tracking-tight text-white sm:text-[28px]">
-                    {flashScore[0]} <span className="text-white/45">–</span> {flashScore[1]}
-                  </div>
-                  <div className="mx-auto mt-1.5 max-w-[400px] text-[12px] leading-5 text-white/90">{flash}</div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {minute === 45 && started && !flash && (
-            <div className="absolute inset-0 z-20 grid place-items-center bg-black/70 p-3 backdrop-blur-[3px]">
-              <div className="pop-in w-full max-w-[520px] rounded-[18px] border border-white/15 bg-[#0a0d0b]/95 p-4 shadow-[0_40px_90px_-40px_rgba(0,0,0,1)]">
-                <div className="flex items-baseline justify-between">
-                  <div>
-                    <div className="label">İlk yarı</div>
-                    <div className="display num text-2xl font-bold text-white">
-                      {score[0]} - {score[1]}
-                    </div>
-                  </div>
-                                    <div className="text-right text-[10px] uppercase tracking-[0.14em] text-[#8a8a8a]">
-                    Devre arası
-                  </div>
-                </div>
-
-                <div className="mt-3">
-                  <div className="label mb-1">Takıma ne söyleyeceksin?</div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        ["push", "Yüklenin", "Daha çok hücum"],
-                        ["calm", "Sakin kalın", "Dengeli"],
-                        ["hold", "Skoru koruyun", "Daha defansif"],
-                      ] as ["push" | "calm" | "hold", string, string][]
-                    ).map(([k, title, sub]) => (
+            {/* Live Touchline Command Strip */}
+            {started && userPlaying && !atFullTime && !atHalfTime && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] bg-white/[0.02] px-3 py-2 sm:px-4">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a]">
+                    Zihniyet · <span className="text-white">{MENTALITIES[liveMentality]}</span>
+                  </span>
+                  <div className="seg">
+                    {[0, 1, 2, 3, 4].map((m) => (
                       <button
-                        key={k}
-                        onClick={() => setHalfPlan((p) => ({ ...p, shout: k }))}
-                        className={`rounded-[10px] border px-2 py-2 text-left transition ${
-                          halfPlan.shout === k
-                            ? "border-white/70 bg-white/[0.1] text-white"
-                            : "border-white/10 text-[#b4b4b4] hover:bg-white/[0.05]"
-                        }`}
+                        key={m}
+                        data-active={liveMentality === m}
+                        onClick={() => handleMentality(m)}
+                        className="seg-item num !px-2 !py-0.5 text-[10.5px]"
+                        title={MENTALITIES[m]}
                       >
-                        <div className="text-[11px] font-semibold">{title}</div>
-                        <div className="text-[9px] text-[#8a8a8a]">{sub}</div>
+                        {m + 1}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
-                  <label className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">
-                    Çıkan oyuncu
-                    <select
-                      className="mt-1 w-full"
-                      value={halfPlan.outId ?? ""}
-                      onChange={(e) => setHalfPlan((p) => ({ ...p, outId: e.target.value || undefined }))}
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      ["push", "Yüklen"],
+                      ["press", "Pres"],
+                      ["calm", "Sakin"],
+                      ["hold", "Koru"],
+                    ] as [MatchShout, string][]
+                  ).map(([s, label]) => (
+                    <button
+                      key={s}
+                      onClick={() => handleShout(s)}
+                      className={`border px-2.5 py-0.5 text-[10.5px] font-semibold transition ${
+                        liveShout === s
+                          ? "border-white/80 bg-white/15 text-white"
+                          : "border-white/12 text-[#b4b4b4] hover:bg-white/[0.06]"
+                      }`}
                     >
-                      <option value="">Değişiklik yok</option>
-                      {(userHome ? homeT : awayT).lineup.map((id) => (
-                        <option key={id} value={id}>
-                          {career.players[id]?.name ?? id}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="text-[9.5px] uppercase tracking-[0.12em] text-[#8a8a8a]">
-                    Giren oyuncu
-                    <select
-                      className="mt-1 w-full"
-                      value={halfPlan.inId ?? ""}
-                      onChange={(e) => setHalfPlan((p) => ({ ...p, inId: e.target.value || undefined }))}
-                    >
-                      <option value="">—</option>
-                      {(userHome ? homeT : awayT).bench.map((id) => (
-                        <option key={id} value={id}>
-                          {career.players[id]?.name ?? id}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      {label}
+                    </button>
+                  ))}
                 </div>
 
                 <button
-                  className="btn btn-primary mt-3 w-full"
+                  className="btn btn-ghost ml-auto !px-2.5 !py-1 text-[10.5px]"
                   onClick={() => {
-                    const dec = { ...halfPlan };
-                    // Multiplayer watches its own match, so the break works as in single player.
-                    secondHalf(dec);
-                    setSecondHalfOn(true);
-                    setHalfPlan({ shout: "push" });
-                    setPlaying(true);
+                    setPlaying(false);
+                    setSubDrawerOpen(true);
                   }}
                 >
-                  İkinci yarıyı başlat <Icon name="arrowRight" size={12} />
+                  <Icon name="squad" size={12} /> Değişiklik ({myMatchState.subsUsed}/5)
+                  {tiredCount > 0 && myMatchState.subsUsed < 5 && (
+                    <span className="num ml-1 bg-[#7f1d1d] px-1 text-[9px] text-[#fecaca]">{tiredCount} yorgun</span>
+                  )}
                 </button>
               </div>
-            </div>
-          )}
-
-          {minute >= 90 && settled && (
-            <div className="absolute inset-2 grid place-items-center rounded-[18px] bg-black/65 backdrop-blur-[3px] sm:inset-3">
-              <div className="pop-in max-w-[440px] rounded-[20px] border border-white/[0.08] bg-[#0d0d0d]/95 px-8 py-6 text-center shadow-[0_40px_90px_-40px_rgba(0,0,0,1)]">
-                <div className="label">Maç sonu · 90+{live.addedTime}</div>
-                <div className="display num mt-1 text-3xl font-bold text-white">
-                  {score[0]} - {score[1]}
-                </div>
-                <div className="mt-1 text-[11.5px] text-[#a0a0a0]">
-                  {userHome
-                    ? score[0] > score[1]
-                      ? "Kazandın"
-                      : score[0] === score[1]
-                        ? "Berabere"
-                        : "Kaybettin"
-                    : score[1] > score[0]
-                      ? "Kazandın"
-                      : score[1] === score[0]
-                        ? "Berabere"
-                        : "Kaybettin"}
-                </div>
-                {motmPlayer && (
-                  <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#2a2a2a] bg-[#181818] px-3 py-1.5">
-                    <Icon name="starFilled" size={12} className="text-[#d6d6d6]" />
-                    <span className="text-[10px] uppercase tracking-[0.12em] text-[#9a9a9a]">Maçın adamı</span>
-                    <span className="text-[12px] font-semibold text-[#ededed]">{motmPlayer.name}</span>
-                    <span className="num text-[11px] font-bold text-white">{live.ratings.home[motmPlayer.id] ?? live.ratings.away[motmPlayer.id]}</span>
-                  </div>
-                )}
-                <div>
-                  <button className="btn btn-primary mt-4" onClick={endMatch}>
-                    Devam <Icon name="arrowRight" size={13} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* ── timeline ── */}
-        <div className="relative border-t border-white/[0.06] px-4 pb-1 pt-2 sm:px-7">
-          <div className="relative h-8">
-            <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-white/10" />
-            <div
-              className="absolute left-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full"
-              style={{ width: `${Math.min(100, (minute / 90) * 100)}%`, background: homeColor }}
-            />
-            {visible
-              .filter(
-                (e) =>
-                  e.type === "goal" ||
-                  e.type === "card" ||
-                  (e.type === "penalty" && !/kaçtı|kurtardı|auta|direğe/.test(e.text)),
-              )
-              .map((e, i) => {
-                const left = `${Math.min(100, (e.min / 90) * 100)}%`;
-                if (e.type === "card") {
-                  return (
-                    <span
-                      key={`tm-${i}`}
-                      title={`${e.min}' · ${e.text}`}
-                      className="absolute top-1/2 h-2.5 w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-[1px]"
-                      style={{ left, background: e.red ? "#e05252" : "#e8c445" }}
-                    />
-                  );
-                }
-                return (
-                  <span
-                    key={`tm-${i}`}
-                    title={`${e.min}' · ${e.text}`}
-                    className="absolute h-2 w-2 -translate-x-1/2 rounded-full"
-                    style={{
-                      left,
-                      top: e.side === 0 ? "calc(50% - 9px)" : "calc(50% + 5px)",
-                      background: e.side === 0 ? homeColor : awayColor,
-                      boxShadow: "0 0 0 1.5px rgba(0,0,0,0.75)",
-                    }}
-                  />
-                );
-              })}
-            <span
-              className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-black"
-              style={{ left: `${Math.min(100, (minute / 90) * 100)}%` }}
-            />
-          </div>
-          <div className="num flex justify-between text-[8.5px] uppercase tracking-[0.16em] text-white/30">
-            <span>0'</span>
-            <span>45'</span>
-            <span>90'</span>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-3 py-2.5 sm:px-4">
-          <button
-            className="btn btn-ghost !rounded-[11px] !px-3"
-            onClick={() => {
-              if (!started) {
-                setStarted(true);
-                setPlaying(true);
-              } else setPlaying((p) => !p);
-            }}
-            disabled={minute >= 90}
-            title={playing ? "Duraklat" : "Devam"}
-          >
-            <Icon name={playing ? "pause" : "play"} size={12} />
-          </button>
-          <div className="seg">
-            {[1, 2, 4].map((s) => (
-              <button key={s} data-active={speed === s} onClick={() => setSpeed(s)} className="seg-item num">
-                {s}×
-              </button>
-            ))}
-          </div>
-          <button
-            className="btn btn-ghost !rounded-[11px] !px-3"
-            title={mute ? "Sesi aç" : "Sesi kapat"}
-            onClick={() => {
-              const next = !mute;
-              setMute(next);
-              setMuted(next);
-              if (!next) unlockAudio();
-            }}
-          >
-            <Icon name={mute ? "x" : "bell"} size={12} />
-          </button>
-          <span className="ml-1 hidden items-center gap-1.5 text-[10.5px] text-[#8a8a8a] sm:flex">
-            <Icon name="user" size={11} />
-            {live.attendance.toLocaleString("tr-TR")} seyirci
-          </span>
-          <span className="ml-auto hidden text-[10.5px] text-[#8a8a8a] md:block">
-            {shortName(home.name)} vs {shortName(away.name)} · {fmtDate(career.date)}
-          </span>
-          <button
-            className="btn btn-ghost ml-auto !px-3 !py-1 text-[11px] md:ml-0"
-            onClick={() => {
-              setStarted(true);
-              clockRef.current = 5400;
-              setSecondHalfOn(true);
-              setMinute(90);
-              setPlaying(false);
-            }}
-          >
-            Sonuca geç <Icon name="skip" size={10} />
-          </button>
-        </div>
-      </div>
-
-      <div className="grid gap-3.5 xl:grid-cols-[1.35fr_1fr]">
-        <div className="panel flex flex-col overflow-hidden">
-          <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2.5">
-            <div className="seg">
+        {/* ── Right Live Tactical Rail ── */}
+        <aside className="panel flex flex-col overflow-hidden xl:h-[calc(min(70vh,620px)+118px)] xl:min-h-[508px]">
+          <div className="flex items-center gap-2 border-b border-white/[0.08] px-3 py-2">
+            <div className="seg w-full">
               {(
                 [
-                  ["commentary", "Anlatım"],
+                  ["feed", "Akış"],
                   ["stats", "İstatistik"],
-                  ["lineups", "Kadro"],
-                  ["events", "Önemli anlar"],
-                ] as [Tab, string][]
+                  ["squad", "Kadro"],
+                ] as [SideTab, string][]
               ).map(([t, label]) => (
-                <button key={t} data-active={tab === t} onClick={() => setTab(t)} className="seg-item">
+                <button
+                  key={t}
+                  data-active={sideTab === t}
+                  onClick={() => setSideTab(t)}
+                  className="seg-item flex-1 text-center"
+                >
                   {label}
                 </button>
               ))}
             </div>
-            <span className="ml-auto flex items-center gap-1.5 text-[10px] text-[#8a8a8a]">
-              <span className="live-dot inline-block h-1.5 w-1.5 rounded-full" style={{ background: homeColor }} />
-              CANLI
-            </span>
           </div>
 
-          {tab === "commentary" && (
-            <div className="max-h-[320px] min-h-[220px] overflow-y-auto p-2">
-              {visible.length === 0 && (
-                <div className="px-3 py-8 text-center text-[11.5px] text-[#8a8a8a]">
-                  Maçı başlatmak için yukarıdaki düğmeye bas.
+          {sideTab === "feed" && (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex items-center justify-between border-b border-white/[0.06] px-3 py-1.5">
+                <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[#7e7e7e]">
+                  Anlatım ({feedList.length})
+                </span>
+                <div className="seg">
+                  <button data-active={feedFilter === "all"} onClick={() => setFeedFilter("all")} className="seg-item !px-2 !py-0.5 text-[10px]">
+                    Tümü
+                  </button>
+                  <button data-active={feedFilter === "key"} onClick={() => setFeedFilter("key")} className="seg-item !px-2 !py-0.5 text-[10px]">
+                    Önemli
+                  </button>
                 </div>
-              )}
-              {[...visible].reverse().map((e, i) => (
-                <div
-                  key={`${e.min}-${i}`}
-                  className={`pop-in flex gap-2.5 rounded-[10px] px-2 py-1.5 text-[12px] ${
-                    e.type === "goal" || e.type === "penalty" ? "bg-[#1c1c1c]/60" : ""
-                  }`}
-                >
-                  <span className="num w-7 shrink-0 pt-[1px] text-right text-[10.5px] text-[#7e7e7e]">{e.min}'</span>
-                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: e.side === 0 ? homeColor : awayColor }} />
-                  <span className={`${eventTextClass(e)}`}>{e.text}</span>
-                </div>
-              ))}
+              </div>
+              <div className="max-h-[380px] flex-1 overflow-y-auto p-2 xl:max-h-none">
+                {feedList.length === 0 && (
+                  <div className="px-3 py-10 text-center text-[11.5px] text-[#8a8a8a]">
+                    {started ? "Önemli aksiyon bekleniyor." : "Maçı başlattığında canlı akış burada görünür."}
+                  </div>
+                )}
+                {feedList.map((e, i) => (
+                  <div
+                    key={`${e.sec ?? e.min}-${e.type}-${i}`}
+                    className={`pop-in flex items-start gap-2 border-b border-white/[0.04] px-2 py-1.5 text-[11.5px] ${
+                      e.type === "goal" ? "bg-white/[0.04]" : ""
+                    }`}
+                  >
+                    <span className="num w-8 shrink-0 pt-[1px] text-right text-[10px] text-[#7e7e7e]">{formatEventMin(e)}</span>
+                    <span
+                      className="mt-[5px] h-2 w-[3px] shrink-0"
+                      style={{
+                        background:
+                          e.type === "card"
+                            ? e.red
+                              ? "#ef4444"
+                              : "#facc15"
+                            : e.side === 0
+                              ? homeColor
+                              : awayColor,
+                      }}
+                    />
+                    <span className={`min-w-0 flex-1 leading-snug ${eventTextClass(e)}`}>{e.text}</span>
+                    {e.type === "goal" && live.replay && (
+                      <button
+                        onClick={() => openGoalReplay(e.sec ?? e.min * 60, `${e.score[0]}-${e.score[1]}`)}
+                        className="shrink-0 border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] text-white/85 hover:bg-white/15"
+                      >
+                        Tekrar
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
-          {tab === "stats" && (
-            <div className="space-y-3.5 p-4">
+          {sideTab === "stats" && (
+            <div className="max-h-[460px] flex-1 space-y-3 overflow-y-auto p-3 xl:max-h-none">
               <div>
-                <div className="mb-1.5 flex items-center justify-between text-[9px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                <div className="mb-1.5 flex items-center justify-between text-[9px] font-semibold uppercase tracking-[0.14em] text-[#8a8a8a]">
                   <span>Şut haritası</span>
-                  <span className="num">{shots.length} izlenen şut</span>
+                  <span className="num">{visibleShots.length} şut</span>
                 </div>
-                <svg viewBox="0 0 105 68" className="mx-auto block w-full max-w-[430px] rounded-[10px] border border-white/[0.08] bg-[#0d1512]">
-                  <line x1="52.5" y1="0" x2="52.5" y2="68" stroke="rgba(255,255,255,0.14)" />
-                  <circle cx="52.5" cy="34" r="9.15" fill="none" stroke="rgba(255,255,255,0.14)" />
-                  <rect x="0" y="13.8" width="16.5" height="40.4" fill="none" stroke="rgba(255,255,255,0.14)" />
-                  <rect x="88.5" y="13.8" width="16.5" height="40.4" fill="none" stroke="rgba(255,255,255,0.14)" />
-                  <rect x="0.4" y="0.4" width="104.2" height="67.2" fill="none" stroke="rgba(255,255,255,0.22)" />
-                  {shots.map((s, i) => (
-                    <circle
-                      key={i}
-                      cx={Math.min(102, Math.max(3, (s.x / 100) * 105))}
-                      cy={Math.min(65, Math.max(3, (s.y / 100) * 68))}
-                      r={2.4}
-                      fill={s.side === 0 ? homeColor : awayColor}
-                      fillOpacity={0.8}
-                      stroke="rgba(0,0,0,0.6)"
-                      strokeWidth={0.6}
-                    />
-                  ))}
+                <svg viewBox="0 0 105 68" className="block w-full border border-white/10 bg-[#0d1f16]">
+                  <rect x="0.3" y="0.3" width="104.4" height="67.4" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="0.6" />
+                  <line x1="52.5" y1="0" x2="52.5" y2="68" stroke="rgba(255,255,255,0.16)" strokeWidth="0.5" />
+                  <circle cx="52.5" cy="34" r="9.15" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="0.5" />
+                  <rect x="0" y="13.84" width="16.5" height="40.32" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="0.5" />
+                  <rect x="88.5" y="13.84" width="16.5" height="40.32" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="0.5" />
+                  <rect x="0" y="24.84" width="5.5" height="18.32" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.4" />
+                  <rect x="99.5" y="24.84" width="5.5" height="18.32" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.4" />
+                  {visibleShots.map((s, i) => {
+                    const isP2 = s.sec > halfEndSec;
+                    const cx = clamp(isP2 ? 105 - s.x : s.x, 2, 103);
+                    const cy = clamp(isP2 ? 68 - s.y : s.y, 2, 66);
+                    const color = s.side === 0 ? homeColor : awayColor;
+                    const isGoal = s.outcome === "goal";
+                    const isSave = s.outcome === "save";
+                    const isPost = s.outcome === "woodwork";
+                    const rad = clamp(1.5 + s.xg * 4.2, 1.8, 3.8);
+                    return (
+                      <circle
+                        key={`shot-${i}`}
+                        cx={cx}
+                        cy={cy}
+                        r={isGoal ? rad + 0.6 : rad}
+                        fill={isGoal || isSave ? color : "transparent"}
+                        fillOpacity={isGoal ? 0.95 : 0.55}
+                        stroke={isGoal ? "#ffffff" : isPost ? "#facc15" : color}
+                        strokeWidth={isGoal ? 0.9 : 0.7}
+                        className="cursor-pointer"
+                        onClick={() => setSelectedShot(s)}
+                      >
+                        <title>{`${s.min}' ${s.playerName} · ${shotOutcomeLabel(s.outcome)} (xG ${s.xg.toFixed(2)})`}</title>
+                      </circle>
+                    );
+                  })}
                 </svg>
-                <div className="mt-1 flex items-center gap-3 text-[9px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+
+                {selectedShot && (
+                  <div className="mt-1.5 flex items-center justify-between border border-white/12 bg-white/[0.04] px-2 py-1 text-[10.5px] text-white">
+                    <span className="truncate">
+                      <b className="num">{selectedShot.min}'</b> {selectedShot.playerName} · {shotOutcomeLabel(selectedShot.outcome)} (xG{" "}
+                      <span className="num">{selectedShot.xg.toFixed(2)}</span>)
+                    </span>
+                    <button onClick={() => setSelectedShot(null)} className="ml-2 text-[#8a8a8a] hover:text-white">
+                      <Icon name="x" size={11} />
+                    </button>
+                  </div>
+                )}
+
+                <div className="mt-1.5 flex flex-wrap items-center gap-2.5 text-[8.5px] uppercase tracking-[0.1em] text-[#8a8a8a]">
                   <span className="flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full" style={{ background: homeColor }} />
+                    <span className="h-2 w-2 rounded-full border border-white" style={{ background: homeColor }} />
                     {shortName(home.name)}
                   </span>
                   <span className="flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full" style={{ background: awayColor }} />
+                    <span className="h-2 w-2 rounded-full border border-white" style={{ background: awayColor }} />
                     {shortName(away.name)}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full border border-[#facc15]" />
+                    Direk
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full border border-white/40" />
+                    Aut/Blok
                   </span>
                 </div>
               </div>
-              {(
-                [
-                  ["Topla oynama", `${shown[0].possession}%`, `${shown[1].possession}%`, shown[0].possession, shown[1].possession],
-                  ["Şut", shown[0].shots, shown[1].shots, shown[0].shots, shown[1].shots],
-                  ["İsabetli şut", shown[0].onTarget, shown[1].onTarget, shown[0].onTarget, shown[1].onTarget],
-                  ["Beklenen gol", shown[0].xg, shown[1].xg, shown[0].xg, shown[1].xg],
-                  ["Korner", shown[0].corners, shown[1].corners, shown[0].corners, shown[1].corners],
-                  ["Ofsayt", shown[0].offsides ?? 0, shown[1].offsides ?? 0, shown[0].offsides ?? 0, shown[1].offsides ?? 0],
-                  ["Faul", shown[0].fouls, shown[1].fouls, shown[0].fouls, shown[1].fouls],
-                  ["Kart", shown[0].cards, shown[1].cards, shown[0].cards, shown[1].cards],
-                ] as [string, string | number, string | number, number, number][]
-              ).map(([label, a, b, na, nb]) => {
-                const total = Math.max(1, Number(na) + Number(nb));
-                return (
-                  <div key={label} className="flex items-center gap-3">
-                    <span className="num w-9 text-right text-[11.5px] font-semibold text-[#f4f4f4]">{a}</span>
-                    <div className="flex flex-1 items-center gap-1.5">
-                      <div className="flex flex-1 justify-end">
-                        <div className="h-[6px] rounded-full transition-[width] duration-500" style={{ background: homeColor, width: `${(Number(na) / total) * 100}%` }} />
+
+              <div className="space-y-2 border-t border-white/[0.06] pt-2.5">
+                {(
+                  [
+                    ["Topla oynama", `${shown[0].possession}%`, `${shown[1].possession}%`, shown[0].possession, shown[1].possession],
+                    ["Şut", shown[0].shots, shown[1].shots, shown[0].shots, shown[1].shots],
+                    ["İsabetli şut", shown[0].onTarget, shown[1].onTarget, shown[0].onTarget, shown[1].onTarget],
+                    ["Beklenen gol", shown[0].xg, shown[1].xg, shown[0].xg, shown[1].xg],
+                    ["Korner", shown[0].corners, shown[1].corners, shown[0].corners, shown[1].corners],
+                    ["Ofsayt", shown[0].offsides ?? 0, shown[1].offsides ?? 0, shown[0].offsides ?? 0, shown[1].offsides ?? 0],
+                    ["Faul", shown[0].fouls, shown[1].fouls, shown[0].fouls, shown[1].fouls],
+                    ["Kart", shown[0].cards, shown[1].cards, shown[0].cards, shown[1].cards],
+                  ] as [string, string | number, string | number, number, number][]
+                ).map(([label, a, b, na, nb]) => {
+                  const total = Math.max(1, Number(na) + Number(nb));
+                  return (
+                    <div key={label}>
+                      <div className="mb-0.5 flex items-center justify-between text-[10.5px]">
+                        <span className="num font-semibold text-white">{a}</span>
+                        <span className="text-[9px] uppercase tracking-[0.1em] text-[#8a8a8a]">{label}</span>
+                        <span className="num font-semibold text-white">{b}</span>
                       </div>
-                      <div className="flex flex-1">
-                        <div className="h-[6px] rounded-full transition-[width] duration-500" style={{ background: awayColor, width: `${(Number(nb) / total) * 100}%` }} />
+                      <div className="flex h-[5px] gap-1">
+                        <div className="flex flex-1 justify-end bg-white/[0.04]">
+                          <div className="h-full transition-[width] duration-300" style={{ background: homeColor, width: `${(Number(na) / total) * 100}%` }} />
+                        </div>
+                        <div className="flex flex-1 bg-white/[0.04]">
+                          <div className="h-full transition-[width] duration-300" style={{ background: awayColor, width: `${(Number(nb) / total) * 100}%` }} />
+                        </div>
                       </div>
                     </div>
-                    <span className="num w-9 text-[11.5px] font-semibold text-[#f4f4f4]">{b}</span>
-                    <span className="w-24 text-right text-[9.5px] uppercase tracking-[0.1em] text-[#8a8a8a]">{label}</span>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+
+              <div className="border-t border-white/[0.06] pt-2">
+                <div className="mb-1 flex justify-between text-[9px] uppercase tracking-[0.12em] text-[#8a8a8a]">
+                  <span>Momentum ({shortName(home.name)})</span>
+                  <span className="num">%{momentum}</span>
+                </div>
+                <div className="flex h-[5px] bg-white/[0.06]">
+                  <div className="h-full transition-[width] duration-500" style={{ width: `${momentum}%`, background: homeColor }} />
+                  <div className="h-full transition-[width] duration-500" style={{ width: `${100 - momentum}%`, background: awayColor }} />
+                </div>
+              </div>
             </div>
           )}
 
-          {tab === "stats" && (
-            <div className="border-t border-white/[0.06] p-4">
-              <div className="mb-2 flex items-center justify-between text-[9px] uppercase tracking-[0.12em] text-[#8a8a8a]">
-                <span>Oyuncu istatistikleri</span>
-                <span>Reyting · Gol</span>
+          {sideTab === "squad" && (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex items-center gap-1 border-b border-white/[0.06] px-3 py-1.5">
+                <div className="seg w-full">
+                  <button data-active={squadSide === 0} onClick={() => setSquadSide(0)} className="seg-item flex-1 truncate text-center">
+                    {shortName(home.name)}
+                  </button>
+                  <button data-active={squadSide === 1} onClick={() => setSquadSide(1)} className="seg-item flex-1 truncate text-center">
+                    {shortName(away.name)}
+                  </button>
+                </div>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {[
-                  { club: home, lineup: homeT.lineup, ratings: live.ratings.home },
-                  { club: away, lineup: awayT.lineup, ratings: live.ratings.away },
-                ].map(({ club, lineup, ratings }) => (
-                  <div key={club.id}>
-                    <div className="mb-1.5 flex items-center gap-1.5">
-                      <Crest club={club} size={14} />
-                      <span className="truncate text-[11px] font-semibold text-white">{club.name}</span>
+
+              {(() => {
+                const isUserTeam = userPlaying && squadSide === mySide;
+                const baseIds = squadSide === 0 ? homeStarterIds : awayStarterIds;
+                const ratings = squadSide === 0 ? live.ratings.home : live.ratings.away;
+                const st = squadSide === 0 ? homeMatchState : awayMatchState;
+                const listIds = [...new Set([...baseIds, ...st.onPitch])];
+                return (
+                  <div className="max-h-[420px] flex-1 overflow-y-auto p-3 xl:max-h-none">
+                    <div className="mb-1.5 flex items-center justify-between text-[9px] uppercase tracking-[0.12em] text-[#7e7e7e]">
+                      <span>İlk 11 · {(squadSide === 0 ? homeT : awayT).formation}</span>
+                      <span>{atFullTime ? "Reyting" : "Kondisyon"}</span>
                     </div>
-                    {lineup.map((id) => {
+                    {listIds.map((id) => {
                       const p = career.players[id];
                       if (!p) return null;
+                      const g = goalsBy.get(id) ?? 0;
+                      const as = assistsBy.get(id) ?? 0;
+                      const subInfo = (live.subs ?? []).find((s) => s.side === squadSide && s.sec <= clockSec && (s.inId === id || s.outId === id));
+                      const estCond = clamp(
+                        Math.round(condition(p) * 100 - (clockSec / Math.max(1, fullEndSec)) * (p.line === "GK" ? 10 : 38)),
+                        22,
+                        100,
+                      );
+                      const isTiredStarter = isUserTeam && started && !atFullTime && !atHalfTime && st.onPitch.includes(id) && estCond < 65 && myMatchState.subsUsed < 5;
+
                       return (
-                        <div key={id} className="flex items-center gap-2 border-b border-white/[0.04] py-1 text-[11px]">
-                          <span className="num w-4 shrink-0 text-[9.5px] text-[#7e7e7e]">{p.pos}</span>
-                          <span className="min-w-0 flex-1 truncate text-[#e0e0e0]">{p.name}</span>
-                          <span className="num shrink-0 text-[10.5px] text-[#b8b8b8]">{goalsBy.get(id) ?? 0}</span>
-                          {ratings[id] !== undefined && <RatingChip value={ratings[id]} />}
+                        <div key={id} className="flex items-center justify-between gap-2 border-b border-white/[0.04] py-1.5 text-[11px]">
+                          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                            <span className="num w-6 shrink-0 text-[9.5px] text-[#7e7e7e]">{p.pos}</span>
+                            <span className={`truncate ${st.subbedOff.has(id) ? "text-[#7a7a7a] line-through" : "text-[#e6e6e6]"}`}>
+                              {p.name}
+                            </span>
+                            {g > 0 && <span className="num shrink-0 bg-white/10 px-1 text-[9px] font-bold text-white">{g}G</span>}
+                            {as > 0 && <span className="num shrink-0 bg-white/5 px-1 text-[9px] text-[#b4b4b4]">{as}A</span>}
+                            {subInfo && (
+                              <span className="num shrink-0 text-[9px] text-[#6ee7b7]">
+                                {subInfo.inId === id ? `↑${subInfo.min}'` : `↓${subInfo.min}'`}
+                              </span>
+                            )}
+                            {st.redCarded.has(id) && <span className="h-2.5 w-1.5 shrink-0 bg-[#ef4444]" title="Kırmızı kart" />}
+                          </span>
+
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            {isTiredStarter && (
+                              <button
+                                onClick={() => {
+                                  setSubOutId(id);
+                                  setPlaying(false);
+                                  setSubDrawerOpen(true);
+                                }}
+                                className="border border-white/20 bg-white/5 px-1.5 py-0.5 text-[9px] text-white hover:bg-white/15"
+                              >
+                                Değiştir
+                              </button>
+                            )}
+                            {atFullTime && ratings[id] !== undefined ? (
+                              <RatingChip value={ratings[id]} />
+                            ) : (
+                              <span className="flex items-center gap-1" title={`Tahmini kondisyon %${estCond}`}>
+                                <span className="h-1 w-7 overflow-hidden bg-white/10">
+                                  <span
+                                    className="block h-full"
+                                    style={{
+                                      width: `${estCond}%`,
+                                      background: estCond > 78 ? "#e8e8e8" : estCond > 60 ? "#e0c15a" : "#ef4444",
+                                    }}
+                                  />
+                                </span>
+                                <span className="num w-7 text-right text-[9.5px] text-[#9a9a9a]">{estCond}%</span>
+                              </span>
+                            )}
+                          </span>
                         </div>
                       );
                     })}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
 
-          {tab === "lineups" && (
-            <div className="grid gap-4 p-4 sm:grid-cols-2">
-              {[
-                { club: home, t: homeT, ratings: live.ratings.home, side: 0 as const },
-                { club: away, t: awayT, ratings: live.ratings.away, side: 1 as const },
-              ].map(({ club, t, ratings }) => (
-                <div key={club.id}>
-                  <div className="mb-2 flex items-center gap-2">
-                    <Crest club={club} size={18} />
-                    <span className="text-[12px] font-semibold text-white">{club.name}</span>
-                    <span className="ml-auto text-[9.5px] uppercase tracking-[0.1em] text-[#8a8a8a]">{t.formation}</span>
-                  </div>
-                  {t.lineup.map((id) => {
-                    const p = career.players[id];
-                    if (!p) return null;
-                    const g = goalsBy.get(id) ?? 0;
-                    return (
-                      <div key={id} className="flex items-center justify-between border-b border-white/[0.04] py-1 text-[11px]">
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-[#e6e6e6]">{p.name}</span>
-                          {g > 0 && <span className="num shrink-0 rounded bg-[#1c1c1c] px-1 text-[9px] font-bold text-[#d0d0d0]">{g}⚽</span>}
-                        </span>
-                        <span className="ml-2 flex shrink-0 items-center gap-2">
-                          <span
-                            className="h-1 w-7 overflow-hidden rounded-full bg-white/10"
-                            title={`Kondisyon %${Math.round(condition(p) * 100)}`}
-                          >
-                            <span
-                              className="block h-full rounded-full"
-                              style={{
-                                width: `${Math.round(condition(p) * 100)}%`,
-                                background:
-                                  condition(p) > 0.85 ? "#e8e8e8" : condition(p) > 0.7 ? "#e0c15a" : "#d9603f",
-                              }}
-                            />
-                          </span>
-                          <span className="num text-[10px] text-[#9a9a9a]">{p.pos}</span>
-                          {ratings[id] !== undefined && <RatingChip value={ratings[id]} />}
-                        </span>
+                    {st.remainingBench.length > 0 && (
+                      <div className="mt-2.5 border-t border-white/[0.06] pt-2">
+                        <div className="mb-1 text-[9px] uppercase tracking-[0.12em] text-[#7e7e7e]">Yedekler</div>
+                        <div className="space-y-1">
+                          {st.remainingBench.map((id) => {
+                            const p = career.players[id];
+                            if (!p) return null;
+                            return (
+                              <div key={id} className="flex items-center justify-between text-[10.5px] text-[#9a9a9a]">
+                                <span className="truncate">
+                                  <span className="num mr-1.5 text-[9px] text-[#6e6e6e]">{p.pos}</span>
+                                  {p.name}
+                                </span>
+                                <span className="num text-[10px] text-[#b8b8b8]">{p.ca}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-              ))}
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           )}
-
-          {tab === "events" && (
-            <div className="max-h-[320px] min-h-[220px] overflow-y-auto p-3">
-              {visible.filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "card").length === 0 && (
-                <div className="px-3 py-8 text-center text-[11.5px] text-[#8a8a8a]">Henüz önemli an yok.</div>
-              )}
-              {[...visible]
-                .filter((e) => e.type === "goal" || e.type === "penalty" || e.type === "card")
-                .reverse()
-                .map((e, i) => (
-                  <div key={`k-${e.min}-${i}`} className="flex items-start gap-2.5 border-b border-white/[0.04] px-1 py-2">
-                    <span className="num mt-0.5 w-8 shrink-0 text-right text-[10.5px] text-[#7e7e7e]">{e.min}'</span>
-                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${e.type === "card" ? "bg-[#e8e8e8]" : ""}`} style={e.type === "card" ? undefined : { background: e.side === 0 ? homeColor : awayColor }} />
-                    <span className={`text-[11.5px] leading-5 ${eventTextClass(e)}`}>{e.text}</span>
-                  </div>
-                ))}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-3.5">
-          <div className="panel p-4">
-            <div className="label mb-2.5">Maç bilgisi</div>
-            <div className="grid grid-cols-2 gap-2">
-              <Info2 label="Stadyum" value={home.stadium || home.name} />
-              <Info2 label="Hakem" value={referee} />
-              <Info2 label="Seyirci" value={live.attendance.toLocaleString("tr-TR")} />
-              <Info2 label="Tarih" value={fmtDate(career.date)} />
-            </div>
-            <div className="mt-3 space-y-2">
-              <div className="flex items-center gap-3">
-                <Crest club={home} size={26} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11.5px] text-[#e6e6e6]">{home.name}</div>
-                  <div className="text-[10px] text-[#8a8a8a]">
-                    {homeT.formation} · zihniyet {homeT.mentality + 1}/5
-                  </div>
-                </div>
-                <span className="num text-[12px] font-semibold text-[#e8e8e8]">{shown[0].shots}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Crest club={away} size={26} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11.5px] text-[#e6e6e6]">{away.name}</div>
-                  <div className="text-[10px] text-[#8a8a8a]">
-                    {awayT.formation} · zihniyet {awayT.mentality + 1}/5
-                  </div>
-                </div>
-                <span className="num text-[12px] font-semibold text-[#e8e8e8]">{shown[1].shots}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="panel p-4">
-            <div className="mb-2.5 flex items-center justify-between">
-              <div className="label">Öne çıkanlar</div>
-              <span className="text-[9.5px] uppercase tracking-[0.1em] text-[#8a8a8a]">Reyting</span>
-            </div>
-            <div className="space-y-1.5">
-              {topRated.map(({ p, r }) => (
-                <div key={p.id} className="flex items-center gap-2 text-[11.5px]">
-                  <Crest club={career.clubs[p.clubId ?? live.home]} size={18} />
-                  <span className="min-w-0 flex-1 truncate text-[#e6e6e6]">{p.name}</span>
-                  <RatingChip value={r} />
-                </div>
-              ))}
-            </div>
-            <div className="mt-3 border-t border-white/[0.06] pt-2.5">
-              <div className="mb-1.5 flex justify-between text-[10px] text-[#8a8a8a]">
-                <span>Top kontrolü</span>
-                <span className="num">
-                  {live.stats[0].possession}% · {live.stats[1].possession}%
-                </span>
-              </div>
-              <div className="flex h-[6px] w-full overflow-hidden rounded-full bg-white/[0.06]">
-                <div className="h-full" style={{ width: `${live.stats[0].possession}%`, background: homeColor }} />
-                <div className="h-full" style={{ width: `${live.stats[1].possession}%`, background: awayColor }} />
-              </div>
-            </div>
-          </div>
-        </div>
+        </aside>
       </div>
     </div>
   );
 }
 
+type MatchResultScorer = { playerId: string; assistId?: string; side: 0 | 1; min: number; sec?: number; penalty?: boolean };
+
+function upperBound(sorted: number[], target: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid] <= target) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function formatClockDetailed(sec: number, halfEndSec: number): string {
+  const pad = (n: number) => String(Math.max(0, n)).padStart(2, "0");
+  if (sec <= 2700) {
+    return `${pad(Math.floor(sec / 60))}:${pad(Math.floor(sec % 60))}`;
+  }
+  if (sec <= halfEndSec) {
+    const ex = sec - 2700;
+    return `45+${pad(Math.floor(ex / 60))}:${pad(Math.floor(ex % 60))}`;
+  }
+  const p2 = sec - halfEndSec;
+  if (p2 <= 2700) {
+    return `${pad(45 + Math.floor(p2 / 60))}:${pad(Math.floor(p2 % 60))}`;
+  }
+  const ex = p2 - 2700;
+  return `90+${pad(Math.floor(ex / 60))}:${pad(Math.floor(ex % 60))}`;
+}
+
+function formatClockShort(sec: number, halfEndSec: number): string {
+  if (sec <= 2700) return `${Math.floor(sec / 60)}'`;
+  if (sec <= halfEndSec) return `45+${Math.max(1, Math.ceil((sec - 2700) / 60))}'`;
+  const p2 = sec - halfEndSec;
+  if (p2 <= 2700) return `${45 + Math.ceil(p2 / 60)}'`;
+  return `90+${Math.max(1, Math.ceil((p2 - 2700) / 60))}'`;
+}
+
+function formatEventMin(e: MatchEvent): string {
+  return e.added ? `${e.min}+${e.added}'` : `${e.min}'`;
+}
+
+function calcProgress(sec: number, halfEndSec: number, fullEndSec: number): number {
+  if (sec <= halfEndSec) return clamp((sec / Math.max(1, halfEndSec)) * 50, 0, 50);
+  return clamp(50 + ((sec - halfEndSec) / Math.max(1, fullEndSec - halfEndSec)) * 50, 50, 100);
+}
+
+function shotOutcomeLabel(o: MatchShot["outcome"]): string {
+  switch (o) {
+    case "goal":
+      return "Gol";
+    case "save":
+      return "Kurtarış";
+    case "woodwork":
+      return "Direk";
+    case "blocked":
+      return "Bloke";
+    default:
+      return "Aut";
+  }
+}
+
 function RatingChip({ value }: { value: number }) {
-  const color = value >= 7.5 ? "#d0d0d0" : value >= 6.6 ? "#dcdcdc" : value >= 6 ? "#c8c8c8" : "#9c9c9c";
+  const color = value >= 7.5 ? "#34d399" : value >= 6.6 ? "#e8e8e8" : value >= 6 ? "#e0c15a" : "#9c9c9c";
   return (
     <span
-      className="num inline-flex items-center justify-center rounded-[6px] px-1.5 text-[10px] font-bold"
+      className="num inline-flex items-center justify-center px-1.5 text-[10px] font-bold"
       style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 34%, transparent)` }}
     >
       {value.toFixed(1)}
@@ -987,64 +1929,22 @@ function RatingChip({ value }: { value: number }) {
   );
 }
 
-/** Small stable number from a string, 0-1. The shot map uses it for spots. */
-function h01(s: string) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return ((h >>> 0) % 1000) / 1000;
-}
-
-/** Shirt list for the pitch view: name, number, role. */
-function pitchPlayers(lineup: string[], career: { players: Record<string, { name: string; pos: string }> }) {
+function pitchPlayers(lineup: string[], career: { players: Record<string, { name: string; pos: string }> }): PitchPlayer[] {
   const used = new Set<number>();
   return lineup.map((id, i) => {
     const p = career.players[id];
     let num = i + 1;
-    if (p?.pos === "GK") num = 1;
+    if (p?.pos === "GK" && i === 0) num = 1;
     while (used.has(num)) num++;
     used.add(num);
     return { name: p?.name ?? "", num: String(num), role: p?.pos ?? "", line: p?.pos === "GK" ? "GK" : "OUT" };
   });
 }
 
-/** Lift very dark club colours so they stay visible on a dark screen. */
-function readable(hex: string) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  const r = (n >> 16) & 255;
-  const g = (n >> 8) & 255;
-  const b = n & 255;
-  const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  if (l >= 0.3) return hex;
-  const lift = (c: number) => Math.round(c + (255 - c) * (0.3 - l) * 1.9);
-  return `#${[lift(r), lift(g), lift(b)].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
-}
-
-function withAlpha(hex: string, alpha: number) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return hex;
-  const n = parseInt(m[1], 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-}
-
-function Info2({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="tile px-2.5 py-2">
-      <div className="truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[#8a8a8a]">{label}</div>
-      <div className="mt-0.5 truncate text-[11.5px] font-semibold text-[#f2f5f8]">{value}</div>
-    </div>
-  );
-}
-
 function eventTextClass(e: MatchEvent) {
-  if (e.type === "goal") return "font-semibold text-[#ededed]";
-  if (e.type === "penalty") return "font-semibold text-[#dcdcdc]";
-  if (e.type === "card") return "text-[#dcdcdc]";
-  if (e.type === "woodwork") return "font-medium text-[#9c9c9c]";
-  return "text-[#cfd8e1]";
+  if (e.type === "goal") return "font-semibold text-white";
+  if (e.type === "penalty") return "font-semibold text-[#e6e6e6]";
+  if (e.type === "card") return e.red ? "font-semibold text-[#f87171]" : "text-[#fde047]";
+  if (e.type === "woodwork") return "font-medium text-[#eab308]";
+  return "text-[#cbd5e1]";
 }
-

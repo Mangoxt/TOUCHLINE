@@ -2,7 +2,7 @@ import type { Career, Finance, Fixture, GPlayer } from "../types";
 import { applyResult, autoLineup, marketValue, money, wageFor } from "./core";
 import { buildFixtures, inWindow, SEASON_START } from "./calendar";
 import { addNews } from "./news";
-import { generateYouth } from "./newCareer";
+import { generateYouth, padSquads } from "./newCareer";
 import { buildPress } from "./morale";
 import { maybeClubIncident } from "./incidents";
 import { availability } from "./market";
@@ -117,18 +117,21 @@ export function weeklyTasks(career: Career, date: string) {
       p.morale = 100;
       continue;
     }
-    if (p.ban > 0) p.ban = Math.max(0, p.ban - 1);
+    const mine = p.clubId === career.clubId;
+    const pRecovery = mine ? recovery : 9;
+    const pRisk = mine ? injuryRisk : p.clubId ? 0.025 : 0;
+    const pFocus = mine ? focusBonus(p) : 1;
     if (p.injury > 0) {
       p.injury = Math.max(0, p.injury - 1);
       p.fitness = clamp(p.fitness + 4, 30, 100);
       continue;
     }
-    p.fitness = clamp(p.fitness + rint(rng, Math.max(3, recovery - 4), recovery), 20, 100);
+    p.fitness = clamp(p.fitness + rint(rng, Math.max(3, pRecovery - 4), pRecovery), 20, 100);
     p.form = clamp(p.form + rint(rng, -4, 4), 10, 100);
     p.morale = clamp(p.morale + (p.morale > 62 ? -1 : 1), 15, 100);
-    if (rng() < injuryRisk) {
+    if (pRisk > 0 && rng() < pRisk) {
       p.injury = rint(rng, 1, 5);
-    } else if (p.age <= 24 && p.ca < p.pa && rng() < 0.26 * focusBonus(p)) {
+    } else if (p.clubId && p.age <= 24 && p.ca < p.pa && rng() < 0.26 * pFocus) {
       p.ca = Math.min(p.pa, p.ca + 1);
       p.value = marketValue(p.ca, p.age);
     } else if (p.age >= 31 && rng() < 0.12) {
@@ -187,14 +190,30 @@ export function weeklyTasks(career: Career, date: string) {
 }
 
 function aiTransfer(career: Career, rng: () => number) {
-  const clubs = Object.values(career.clubs).filter((c) => c.id !== career.clubId);
+  const clubs = Object.values(career.clubs).filter(
+    (c) => c.id !== career.clubId && (career.squads[c.id] ?? []).length < 32,
+  );
+  if (!clubs.length) return;
   const buyer = clubs[rint(rng, 0, clubs.length - 1)];
-  const sellers = clubs.filter((c) => c.id !== buyer.id && Math.abs(c.reputation - buyer.reputation) < 14);
+  const sellers = Object.values(career.clubs).filter(
+    (c) =>
+      c.id !== career.clubId &&
+      c.id !== buyer.id &&
+      (career.squads[c.id] ?? []).length > 18 &&
+      Math.abs(c.reputation - buyer.reputation) < 14,
+  );
   if (!sellers.length) return;
   const seller = sellers[rint(rng, 0, sellers.length - 1)];
-  const pool = (career.squads[seller.id] ?? [])
+  const sellerIds = career.squads[seller.id] ?? [];
+  const gkCount = sellerIds.filter((id) => career.players[id]?.pos === "GK").length;
+  const pool = sellerIds
     .map((id) => career.players[id])
-    .filter((p) => p && p.value < (career.finances[buyer.id]?.transferBudget ?? 0) * 0.8);
+    .filter(
+      (p) =>
+        p &&
+        (p.pos !== "GK" || gkCount > 2) &&
+        p.value < (career.finances[buyer.id]?.transferBudget ?? 0) * 0.8,
+    );
   if (!pool.length) return;
   const p = pool[rint(rng, 0, pool.length - 1)];
   const fin = career.finances[buyer.id];
@@ -248,10 +267,34 @@ export interface BidResult {
 
 export function submitBid(career: Career, playerId: string, fee: number, wage: number, years: number): BidResult {
   const p = career.players[playerId];
-  if (!p || !p.clubId) return { ok: false, message: "Player not found." };
-  if (!career.windowOpen) return { ok: false, message: "Transfer penceresi kapalı." };
+  if (!p) return { ok: false, message: "Oyuncu bulunamadı." };
+  if (p.clubId === career.clubId) return { ok: false, message: "Bu oyuncu zaten senin kadronda." };
   const fin = career.finances[career.clubId];
   if (!fin) return { ok: false, message: "Bütçe yok." };
+  if (!p.clubId) {
+    if (fee > 0) return { ok: false, message: "Serbest oyuncular için bonservis ödenmez." };
+    const demand = wageDemand(p);
+    if (wage < demand * 0.85) {
+      return { ok: false, message: `${p.name} yıllık yaklaşık ${money(demand)} ücret istiyor.` };
+    }
+    const squadSize = (career.squads[career.clubId] ?? []).length;
+    if (squadSize >= 32) return { ok: false, message: "Kadro dolu (32 oyuncu)." };
+    const cleanYears = Math.max(1, Math.min(5, years));
+    movePlayer(career, playerId, career.clubId, 0);
+    p.wage = wage;
+    p.contract = career.season + cleanYears;
+    career.inbox.unshift({
+      id: `t-free-${playerId}-${career.date}`,
+      date: career.date,
+      from: "Transfer Ofisi",
+      subject: `${p.name} serbest transferle katıldı`,
+      body: `${p.name}, ${career.clubs[career.clubId].name} ile yıllık ${money(wage)} ücretle ${cleanYears} yıllığına anlaştı.`,
+      read: false,
+      tone: "good",
+    });
+    return { ok: true, message: `${p.name} artık senin oyuncun.`, completed: true };
+  }
+  if (!career.windowOpen) return { ok: false, message: "Transfer penceresi kapalı." };
   if (fee > fin.transferBudget) {
     return { ok: false, message: `Bu bonservis transfer bütçenin üstünde (${money(fin.transferBudget)}).` };
   }
@@ -295,11 +338,11 @@ export function submitBid(career: Career, playerId: string, fee: number, wage: n
   const squadSize = (career.squads[career.clubId] ?? []).length;
   if (squadSize >= 32) return { ok: false, message: "Kadro dolu (32 oyuncu)." };
   fin.transferBudget -= fee;
-  career.finances[p.clubId].transferBudget += fee;
+  if (career.finances[p.clubId]) career.finances[p.clubId].transferBudget += fee;
   const fromName = career.clubs[p.clubId].name;
   movePlayer(career, playerId, career.clubId, fee);
   p.wage = wage;
-  p.contract = career.season + years;
+  p.contract = career.season + Math.max(1, Math.min(5, years));
   career.inbox.unshift({
     id: `t-${playerId}-${career.date}`,
     date: career.date,
@@ -314,12 +357,14 @@ export function submitBid(career: Career, playerId: string, fee: number, wage: n
 
 export function acceptCounter(career: Career, offerId: string): BidResult {
   const o = career.offers.find((x) => x.id === offerId);
-  if (!o || !o.counterFee) return { ok: false, message: "Offer not found." };
+  if (!o || !o.counterFee) return { ok: false, message: "Teklif bulunamadı." };
   const fin = career.finances[career.clubId];
-  if (!fin || fin.transferBudget < o.counterFee) return { ok: false, message: "Not enough transfer budget." };
+  if (!fin || fin.transferBudget < o.counterFee) return { ok: false, message: "Transfer bütçesi yetersiz." };
   const p = career.players[o.playerId];
+  if (!p || p.clubId !== o.fromClubId) return { ok: false, message: "Oyuncu artık bu kulüpte değil." };
+  if ((career.squads[career.clubId] ?? []).length >= 32) return { ok: false, message: "Kadro dolu (32 oyuncu)." };
   fin.transferBudget -= o.counterFee;
-  career.finances[o.fromClubId].transferBudget += o.counterFee;
+  if (career.finances[o.fromClubId]) career.finances[o.fromClubId].transferBudget += o.counterFee;
   movePlayer(career, p.id, career.clubId, o.counterFee);
   p.wage = o.wage;
   p.contract = career.season + o.years;
@@ -340,14 +385,17 @@ export function resolveIncoming(career: Career, offerId: string, accept: boolean
   const o = career.offers.find((x) => x.id === offerId);
   if (!o || !o.incoming) return;
   const p = career.players[o.playerId];
-  o.status = accept ? "accepted" : "rejected";
-  if (!accept) {
+  const buyerFin = career.finances[o.fromClubId];
+  const buyerClub = career.clubs[o.fromClubId];
+  if (!accept || !p || p.clubId !== career.clubId || !buyerFin || !buyerClub || buyerFin.transferBudget < o.fee) {
+    o.status = "rejected";
     career.offers = career.offers.filter((x) => x.id !== offerId);
     return;
   }
+  o.status = "accepted";
   const fin = career.finances[career.clubId];
   fin.transferBudget += o.fee;
-  career.finances[o.fromClubId].transferBudget -= o.fee;
+  buyerFin.transferBudget -= o.fee;
   movePlayer(career, p.id, o.fromClubId, o.fee);
   p.contract = career.season + o.years;
   p.wage = Math.max(p.wage, o.wage);
@@ -355,7 +403,7 @@ export function resolveIncoming(career: Career, offerId: string, accept: boolean
     id: `sale-${offerId}`,
     date: career.date,
     from: "Transfer Ofisi",
-    subject: `${p.name} ${career.clubs[o.fromClubId].name} kulübüne satıldı`,
+    subject: `${p.name} ${buyerClub.name} kulübüne satıldı`,
     body: `${p.name} ${money(o.fee)} karşılığında ayrıldı. Para transfer bütçene eklendi.`,
     read: false,
     tone: "bad",
@@ -365,6 +413,7 @@ export function resolveIncoming(career: Career, offerId: string, accept: boolean
 /** Full time: commit the match and advance the clock to the next day. */
 export function finishMatch(career: Career, result: Parameters<typeof commitMatch>[1]) {
   commitMatch(career, result);
+  career.incidents = (career.incidents ?? []).filter((i) => i.where !== "match");
 
   // Fan mood and the press conference that follows every match.
   const home = result.home === career.clubId;
@@ -392,8 +441,9 @@ export function startNewSeason(career: Career) {
   career.season += 1;
   career.seasonOver = false;
   career.offers = [];
+  career.incidents = [];
 
-  // Promotion and relegation between tiers of the same country.
+  // Promotion and relegation between tiers of the same country (snapshot first before mutating league rosters).
   const pairs: [string, string][] = [
     ["eng1", "eng2"],
     ["esp1", "esp2"],
@@ -401,32 +451,63 @@ export function startNewSeason(career: Career) {
     ["ger1", "ger2"],
     ["fra1", "fra2"],
   ];
+  const swaps: { topId: string; secondId: string; down: string[]; up: string[] }[] = [];
   for (const [topId, secondId] of pairs) {
     const top = finalTables[topId];
     const second = finalTables[secondId];
     if (!top || !second) continue;
     const sortedTop = Object.values(top)
       .filter((r) => r.pl > 0)
-      .sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga));
+      .sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga) || b.gf - a.gf);
     const sortedSecond = Object.values(second)
       .filter((r) => r.pl > 0)
-      .sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga));
+      .sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga) || b.gf - a.gf);
     if (sortedTop.length < 4 || sortedSecond.length < 4) continue;
+    swaps.push({
+      topId,
+      secondId,
+      down: sortedTop.slice(-3).map((r) => r.clubId),
+      up: sortedSecond.slice(0, 3).map((r) => r.clubId),
+    });
+  }
+  for (const { topId, secondId, down, up } of swaps) {
     const topLeague = career.leagues[topId];
     const secondLeague = career.leagues[secondId];
     if (!topLeague || !secondLeague) continue;
-    const down = sortedTop.slice(-3).map((r) => r.clubId);
-    const up = sortedSecond.slice(0, 3).map((r) => r.clubId);
     for (const id of down) {
       topLeague.clubIds = topLeague.clubIds.filter((x) => x !== id);
       if (!secondLeague.clubIds.includes(id)) secondLeague.clubIds.push(id);
-      career.clubs[id].leagueId = secondId;
+      if (career.clubs[id]) career.clubs[id].leagueId = secondId;
     }
     for (const id of up) {
       secondLeague.clubIds = secondLeague.clubIds.filter((x) => x !== id);
       if (!topLeague.clubIds.includes(id)) topLeague.clubIds.push(id);
-      career.clubs[id].leagueId = topId;
+      if (career.clubs[id]) career.clubs[id].leagueId = topId;
     }
+  }
+
+  // Award final-position prize money and refresh seasonal transfer/wage budgets.
+  const secondTierIds = new Set(pairs.map(([, s]) => s));
+  for (const [lgId, table] of Object.entries(finalTables)) {
+    const sorted = Object.values(table)
+      .filter((r) => r.pl > 0)
+      .sort((a, b) => b.pts - a.pts || b.gf - b.ga - (a.gf - a.ga) || b.gf - a.gf);
+    const n = sorted.length;
+    if (!n) continue;
+    const tierMult = secondTierIds.has(lgId) ? 0.35 : 1;
+    for (let i = 0; i < n; i++) {
+      const fin = career.finances[sorted[i].clubId];
+      if (!fin) continue;
+      const prize = Math.round(((1_200_000 + ((n - i) / n) * 14_000_000) * tierMult) / 100_000) * 100_000;
+      fin.balance += prize;
+    }
+  }
+  for (const c of Object.values(career.clubs)) {
+    const fin = career.finances[c.id];
+    if (!fin) continue;
+    const baseBudget = Math.round((400_000 * Math.exp((c.reputation - 45) * 0.2)) / 100_000) * 100_000;
+    fin.transferBudget = Math.max(baseBudget, Math.round((fin.transferBudget * 0.4 + baseBudget) / 100_000) * 100_000);
+    fin.wageBudget = Math.round(baseBudget * 0.6);
   }
 
   // Fresh tables, built from the new league membership.
@@ -441,9 +522,9 @@ export function startNewSeason(career: Career) {
   for (const p of Object.values(career.players)) {
     p.age += 1;
     p.stats = { apps: 0, goals: 0, assists: 0, ratingSum: 0 };
-    p.contract -= 1;
     p.fitness = 90;
     p.injury = 0;
+    p.ban = 0;
     if (p.age <= 23 && p.ca < p.pa) p.ca = Math.min(p.pa, p.ca + 2);
     else if (p.age >= 31) p.ca = Math.max(35, p.ca - 2);
     p.value = marketValue(p.ca, p.age);
@@ -456,6 +537,7 @@ export function startNewSeason(career: Career) {
   for (const clubId of Object.keys(career.squads)) {
     career.squads[clubId] = career.squads[clubId].filter((id) => career.players[id]?.clubId === clubId);
   }
+  padSquads(career);
 
   career.leagueId = career.clubs[career.clubId].leagueId;
   const firstMatchDay = `${career.season}-08-15`;

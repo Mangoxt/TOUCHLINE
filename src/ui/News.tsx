@@ -11,6 +11,7 @@ const FILTERS: [Filter, string][] = [
   ["mac", "Maçlar"],
   ["transfer", "Transferler"],
   ["lig", "Lig"],
+  ["kulup", "Kulüp"],
 ];
 
 const KIND_LABEL: Record<NewsItem["kind"], string> = {

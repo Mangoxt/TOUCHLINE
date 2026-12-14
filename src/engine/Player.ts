@@ -119,47 +119,43 @@ export default class Player implements PlayerInterface {
         if (this.position === Position.GK) {
             return {
                 diving: this.attributesAverage(
+                    this.attributes.rushingOut,
                     this.attributes.agility,
+                    this.attributes.reflexes,
                     this.attributes.balance,
-                    this.attributes.naturalFitness,
-                    this.attributes.strength,
                 ),
                 hands: this.attributesAverage(
-                    this.attributes.agility,
-                    this.attributes.balance,
-                    this.attributes.naturalFitness,
                     this.attributes.handling,
                     this.attributes.aerialReach,
+                    this.attributes.commandOfArea,
+                    this.attributes.strength,
                 ),
                 kicking: this.attributesAverage(
-                    this.attributes.agility,
-                    this.attributes.balance,
-                    this.attributes.naturalFitness,
+                    this.attributes.throwing,
+                    this.attributes.passing,
+                    this.attributes.technique,
                     this.attributes.strength,
-                    this.attributes.longShots,
                 ),
                 reflexes: this.attributesAverage(
-                    this.attributes.agility,
-                    this.attributes.balance,
-                    this.attributes.naturalFitness,
-                    this.attributes.strength,
                     this.attributes.reflexes,
+                    this.attributes.anticipation,
+                    this.attributes.agility,
+                    this.attributes.concentration,
                 ),
                 speed: this.attributesAverage(
-                    this.attributes.agility,
-                    this.attributes.balance,
-                    this.attributes.naturalFitness,
-                    this.attributes.strength,
-                    this.attributes.pace,
+                    this.attributes.rushingOut,
                     this.attributes.acceleration,
+                    this.attributes.pace,
+                    this.attributes.agility,
                 ),
                 positioning: this.attributesAverage(
-                    this.attributes.anticipation,
+                    this.attributes.oneOnOnes,
+                    this.attributes.commandOfArea,
                     this.attributes.positioning,
-                    this.attributes.offTheBall,
-                    this.attributes.vision,
+                    this.attributes.anticipation,
+                    this.attributes.composure,
                 ),
-            }
+            };
         }
 
         return {

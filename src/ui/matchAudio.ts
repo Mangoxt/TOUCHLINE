@@ -6,7 +6,9 @@
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let crowdGain: GainNode | null = null;
+let crowdLow: BiquadFilterNode | null = null;
 let crowdSource: AudioBufferSourceNode | null = null;
+let crowdIsPaused = false;
 let muted = false;
 
 const ensure = (): AudioContext | null => {
@@ -72,12 +74,14 @@ export function startCrowd() {
 
     const low = c.createBiquadFilter();
     low.type = "lowpass";
-    low.frequency.value = 1800;
+    low.frequency.value = 1600;
+    crowdLow = low;
 
     src.connect(band).connect(low).connect(crowdGain);
     src.start();
     crowdSource = src;
-    crowdGain.gain.setTargetAtTime(0.085, c.currentTime, 1.2);
+    crowdIsPaused = false;
+    crowdGain.gain.setTargetAtTime(0.085, c.currentTime, 1.0);
   } catch {
     /* ignore */
   }
@@ -98,6 +102,31 @@ export function stopCrowd() {
     }, 900);
     crowdSource = null;
     crowdGain = null;
+    crowdLow = null;
+    crowdIsPaused = false;
+  } catch {
+    /* ignore */
+  }
+}
+
+export function setCrowdPaused(paused: boolean) {
+  crowdIsPaused = paused;
+  const c = ctx;
+  if (!c || !crowdGain) return;
+  try {
+    crowdGain.gain.setTargetAtTime(paused ? 0 : 0.085, c.currentTime, 0.18);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function setCrowdExcitement(level: number) {
+  const c = ctx;
+  if (!c || !crowdGain || !crowdLow || crowdIsPaused) return;
+  const clamped = Math.max(0, Math.min(1, level));
+  try {
+    crowdGain.gain.setTargetAtTime(0.085 + clamped * 0.125, c.currentTime, 0.22);
+    crowdLow.frequency.setTargetAtTime(1600 + clamped * 2000, c.currentTime, 0.22);
   } catch {
     /* ignore */
   }
@@ -165,16 +194,17 @@ export function crowdRoar(strength = 1) {
   if (!c || !master || muted) return;
   const t0 = c.currentTime;
   const src = c.createBufferSource();
-  src.buffer = noiseBuffer(c, 2.2);
+  src.buffer = noiseBuffer(c, 3.0);
   const band = c.createBiquadFilter();
   band.type = "bandpass";
-  band.frequency.setValueAtTime(420, t0);
-  band.frequency.linearRampToValueAtTime(950, t0 + 0.6);
-  band.Q.value = 0.8;
+  band.frequency.setValueAtTime(380, t0);
+  band.frequency.linearRampToValueAtTime(1100, t0 + 0.75);
+  band.Q.value = 0.7;
   const gain = c.createGain();
   gain.gain.setValueAtTime(0.0001, t0);
-  gain.gain.exponentialRampToValueAtTime(0.2 * strength, t0 + 0.22);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.1);
+  gain.gain.exponentialRampToValueAtTime(0.24 * strength, t0 + 0.24);
+  gain.gain.setValueAtTime(0.21 * strength, t0 + 0.85);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.9);
   src.connect(band).connect(gain).connect(master);
   src.start(t0);
 }

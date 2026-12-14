@@ -38,7 +38,7 @@ export default function IncidentPanel({ only, compact }: { only?: "match" | "clu
   const list = (career.incidents ?? []).filter((i) => !only || i.where === only);
   const log = (career.incidentLog ?? []).slice(-3).reverse();
 
-  if (list.length === 0 && (!compact || log.length === 0)) return null;
+  if (list.length === 0 && (only === "match" || !compact || log.length === 0)) return null;
 
   return (
     <div className={compact ? "space-y-2" : "space-y-2.5"}>
@@ -82,9 +82,9 @@ export default function IncidentPanel({ only, compact }: { only?: "match" | "clu
         );
       })}
 
-      <RivalTalk />
+      {only !== "match" && <RivalTalk />}
 
-      {log.length > 0 && (
+      {only !== "match" && log.length > 0 && (
         <div className="panel px-3 py-2">
           <div className="label mb-1">Son kararlar</div>
           {log.map((l, i) => (

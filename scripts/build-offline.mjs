@@ -17,8 +17,13 @@ const css = readFileSync(resolve(dist, cssPath.replace(/^\.\//, "")), "utf8");
 const world = safe(readFileSync(resolve(root, "public/data/world.json"), "utf8"));
 const logos = safe(readFileSync(resolve(root, "public/data/logos.json"), "utf8"));
 
+if (/\bimport\s*\(\s*["']\.\/|\bfrom\s*["']\.\/assets\//.test(js)) {
+  throw new Error("Offline bundle still contains external chunk imports");
+}
+
 let out = html;
-// No network requests for fonts in the offline copy.
+// No network requests for fonts or modulepreloads in the offline copy.
+out = out.replace(/<link[^>]*rel="modulepreload"[^>]*>/gi, "");
 out = out.replace(/<link[^>]*preconnect[^>]*>/gi, "");
 out = out.replace(/<link[\s\S]*?fonts\.googleapis\.com[\s\S]*?>/gi, "");
 // Use a replacer function: a replacement string would treat "$" in the
@@ -28,6 +33,10 @@ out = out.replace(
   /<script[^>]*src="[^"]+"[^>]*><\/script>/i,
   () => `<script>window.__WORLD__=${world};window.__LOGOS__=${logos};</script>\n<script type="module">\n${js}\n</script>`,
 );
+
+if (/(src|href)=["']\.\/assets\//i.test(out)) {
+  throw new Error("Offline HTML still references ./assets/");
+}
 
 const target = resolve(dist, "offline.html");
 writeFileSync(target, out);

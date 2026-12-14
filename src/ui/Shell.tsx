@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useGame, type Screen } from "../game/store";
 import { Crest } from "./components";
 import { Icon, type IconName } from "./icons";
@@ -77,22 +77,33 @@ export default function Shell({ children }: { children: ReactNode }) {
   const startMultiplayer = useGame((s) => s.startMultiplayer);
   const multiplayer = useGame((s) => s.multiplayer);
   const [menu, setMenu] = useState(false);
-  if (!career) return null;
+
+  const derived = useMemo(() => {
+    if (!career) return null;
+    const next = nextUserFixture(career);
+    let unread = 0;
+    for (const m of career.inbox) if (!m.read) unread++;
+    const table = sortTable(Object.values(career.tables[career.leagueId] ?? {}));
+    const pos = table.findIndex((r) => r.clubId === career.clubId) + 1;
+    let totalCount = 0;
+    let playedCount = 0;
+    for (const f of career.fixtures) {
+      if (f.leagueId === career.leagueId && (f.home === career.clubId || f.away === career.clubId)) {
+        totalCount++;
+        if (f.played) playedCount++;
+      }
+    }
+    const seasonPct = totalCount ? Math.round((playedCount / totalCount) * 100) : 0;
+    return { next, unread, pos, seasonPct };
+  }, [career]);
+
+  if (!career || !derived) return null;
 
   const club = career.clubs[career.clubId];
   const league = career.leagues[career.leagueId];
-  const next = nextUserFixture(career);
-  const unread = career.inbox.filter((m) => !m.read).length;
+  const { next, unread, pos, seasonPct } = derived;
   const fin = career.finances[career.clubId];
-  const table = sortTable(Object.values(career.tables[career.leagueId] ?? {}));
-  const pos = table.findIndex((r) => r.clubId === career.clubId) + 1;
   const pressWaiting = (career.press?.pending ?? []).length;
-
-  const myFixtures = career.fixtures.filter(
-    (f) => f.leagueId === career.leagueId && (f.home === career.clubId || f.away === career.clubId),
-  );
-  const playedCount = myFixtures.filter((f) => f.played).length;
-  const seasonPct = myFixtures.length ? Math.round((playedCount / myFixtures.length) * 100) : 0;
 
   return (
     <div className="relative flex min-h-screen flex-col">
@@ -162,36 +173,38 @@ export default function Shell({ children }: { children: ReactNode }) {
         </div>
 
         {/* ── club strip ── */}
-        <div className="border-t border-white/[0.07]">
-          <div className="mx-auto flex w-full max-w-[1500px] items-center gap-3 overflow-x-auto px-4 py-[7px] no-scrollbar sm:gap-5 sm:px-6">
-            <button onClick={() => go("club")} className="flex shrink-0 items-center gap-2.5">
-              <Crest club={club} size={22} />
-              <span className="text-[11.5px] font-medium text-white">{club.name}</span>
-            </button>
-            <span className="hidden h-3 w-px shrink-0 bg-white/12 sm:block" />
-            <span className="shrink-0 text-[10px] uppercase tracking-[0.12em] text-white/40">{league?.name}</span>
-            <span className="num shrink-0 text-[10.5px] text-white/60">{pos > 0 ? `${pos}. sıra` : "—"}</span>
-            <span className="hidden shrink-0 items-center gap-1.5 text-[10px] text-white/50 md:flex">
-              <span className="text-white/30">Transfer</span>
-              <span className="num text-white/80">{money(fin?.transferBudget ?? 0)}</span>
-            </span>
-            <span className="hidden shrink-0 items-center gap-1.5 text-[10px] text-white/50 md:flex">
-              <span className="text-white/30">Kasa</span>
-              <span className="num text-white/80">{money(fin?.balance ?? 0)}</span>
-            </span>
-            {next && (
-              <button onClick={() => go("fixtures")} className="ml-auto flex shrink-0 items-center gap-2 text-[10px] text-white/45 transition hover:text-white">
-                <span className="hidden uppercase tracking-[0.14em] sm:block">Sıradaki</span>
-                <Crest club={career.clubs[next.home]} size={14} />
-                <span className="hidden max-w-[92px] truncate text-white/75 sm:block">{career.clubs[next.home].name}</span>
-                <span className="text-white/25">v</span>
-                <Crest club={career.clubs[next.away]} size={14} />
-                <span className="hidden max-w-[92px] truncate text-white/75 sm:block">{career.clubs[next.away].name}</span>
-                <span className="num text-white/50">{fmtShort(next.date)}</span>
+        {screen !== "match" && (
+          <div className="border-t border-white/[0.07]">
+            <div className="mx-auto flex w-full max-w-[1500px] items-center gap-3 overflow-x-auto px-4 py-[7px] no-scrollbar sm:gap-5 sm:px-6">
+              <button onClick={() => go("club")} className="flex shrink-0 items-center gap-2.5">
+                <Crest club={club} size={22} />
+                <span className="text-[11.5px] font-medium text-white">{club.name}</span>
               </button>
-            )}
+              <span className="hidden h-3 w-px shrink-0 bg-white/12 sm:block" />
+              <span className="shrink-0 text-[10px] uppercase tracking-[0.12em] text-white/40">{league?.name}</span>
+              <span className="num shrink-0 text-[10.5px] text-white/60">{pos > 0 ? `${pos}. sıra` : "—"}</span>
+              <span className="hidden shrink-0 items-center gap-1.5 text-[10px] text-white/50 md:flex">
+                <span className="text-white/30">Transfer</span>
+                <span className="num text-white/80">{money(fin?.transferBudget ?? 0)}</span>
+              </span>
+              <span className="hidden shrink-0 items-center gap-1.5 text-[10px] text-white/50 md:flex">
+                <span className="text-white/30">Kasa</span>
+                <span className="num text-white/80">{money(fin?.balance ?? 0)}</span>
+              </span>
+              {next && (
+                <button onClick={() => go("fixtures")} className="ml-auto flex shrink-0 items-center gap-2 text-[10px] text-white/45 transition hover:text-white">
+                  <span className="hidden uppercase tracking-[0.14em] sm:block">Sıradaki</span>
+                  <Crest club={career.clubs[next.home]} size={14} />
+                  <span className="hidden max-w-[92px] truncate text-white/75 sm:block">{career.clubs[next.home].name}</span>
+                  <span className="text-white/25">v</span>
+                  <Crest club={career.clubs[next.away]} size={14} />
+                  <span className="hidden max-w-[92px] truncate text-white/75 sm:block">{career.clubs[next.away].name}</span>
+                  <span className="num text-white/50">{fmtShort(next.date)}</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* ── season progress ── */}
         <div className="h-[2px] w-full bg-white/[0.06]">
@@ -204,7 +217,9 @@ export default function Shell({ children }: { children: ReactNode }) {
 
       <main
         key={screen}
-        className="screen-in mx-auto w-full max-w-[1500px] flex-1 px-4 pb-24 pt-5 sm:px-6 sm:pb-10"
+        className={`screen-in mx-auto w-full max-w-[1500px] flex-1 ${
+          screen === "match" ? "px-3 pb-20 pt-2.5 sm:px-5 sm:pb-5" : "px-4 pb-24 pt-5 sm:px-6 sm:pb-10"
+        }`}
       >
         {screen !== "match" && (
           <div className="mb-4 hidden items-baseline justify-between border-b border-white/[0.07] pb-2 xl:flex">

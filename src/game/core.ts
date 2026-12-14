@@ -81,7 +81,7 @@ export function roleRating(p: GPlayer, role: string): number {
   if (["CM", "RM", "LM"].includes(role)) {
     return 0.26 * r(A.shortPass) + 0.2 * r(A.vision) + 0.18 * r(A.stamina) + 0.16 * r(A.control) + 0.1 * r(A.tackling) + 0.1 * r(A.composure);
   }
-  if (["CAM"].includes(role)) {
+  if (["AM", "CAM"].includes(role)) {
     return 0.28 * r(A.vision) + 0.24 * r(A.shortPass) + 0.22 * r(A.control) + 0.14 * r(A.dribbling) + 0.12 * r(A.finishing);
   }
   if (["RW", "LW"].includes(role)) {
@@ -93,8 +93,9 @@ export function roleRating(p: GPlayer, role: string): number {
 
 /** How well a player fits a slot (1 = natural, 0.8 = similar line). */
 export function fitFactor(p: GPlayer, role: string, line: string): number {
-  if (p.pos === role) return 1;
-  if (p.alt.includes(role)) return 0.97;
+  const isAm = (x: string) => x === "AM" || x === "CAM";
+  if (p.pos === role || (isAm(p.pos) && isAm(role))) return 1;
+  if (p.alt.includes(role) || (isAm(role) && p.alt.some(isAm))) return 0.97;
   if (p.line === line) return 0.92;
   if (p.line === "GK" || line === "GK") return 0.5;
   if ((p.line === "MID" && line === "ATT") || (p.line === "ATT" && line === "MID")) return 0.82;
@@ -120,7 +121,6 @@ export interface Strength {
 
 export function teamStrength(career: Career, _clubId: string, t: Tactics): Strength {
   const f = formationById(t.formation);
-  const atk = 0;
   const attR: number[] = [];
   const midR: number[] = [];
   const defR: number[] = [];
@@ -143,22 +143,27 @@ export function teamStrength(career: Career, _clubId: string, t: Tactics): Stren
     mid: midBase,
     def: defBase * (1.08 - (ment - 1) * 0.06),
     gk,
-    overall: atk + 0.38 * (attBase + midBase) / 2 + 0.42 * defBase + 0.2 * gk,
+    overall: (0.38 * (attBase + midBase)) / 2 + 0.42 * defBase + 0.2 * gk,
   };
 }
 
 export function autoLineup(career: Career, clubId: string, formationId: string): { lineup: string[]; bench: string[] } {
-  const squad = (career.squads[clubId] ?? [])
+  const allClub = (career.squads[clubId] ?? [])
     .map((id) => career.players[id])
-    .filter((p): p is GPlayer => !!p && p.injury === 0 && p.ban === 0 && p.clubId === clubId);
+    .filter((p): p is GPlayer => !!p && p.clubId === clubId);
+  const healthy = allClub.filter((p) => p.injury === 0 && p.ban === 0);
+  const pool = healthy.length >= 11 ? healthy : allClub;
   const f = formationById(formationId);
   const used = new Set<string>();
   const lineup: string[] = [];
   for (const slot of f.slots) {
     let best: GPlayer | null = null;
     let bestScore = -1;
-    for (const p of squad) {
+    for (const p of pool) {
       if (used.has(p.id)) continue;
+      if (p.injury > 0 || p.ban > 0) {
+        if (healthy.length > used.size) continue;
+      }
       const score = roleRating(p, slot.role) * fitFactor(p, slot.role, slot.line) * (0.85 + (p.fitness / 100) * 0.15);
       if (score > bestScore) {
         bestScore = score;
@@ -170,13 +175,17 @@ export function autoLineup(career: Career, clubId: string, formationId: string):
       lineup.push(best.id);
     }
   }
-  const rest = squad
+  const rest = healthy
     .filter((p) => !used.has(p.id))
     .sort((a, b) => b.ca - a.ca);
-  // Bench: a keeper, then best outfield players.
   const keepers = rest.filter((p) => p.line === "GK").slice(0, 1);
-  const outfield = rest.filter((p) => p.line !== "GK").slice(0, 6);
-  return { lineup, bench: [...keepers, ...outfield].map((p) => p.id) };
+  const outfield = rest.filter((p) => p.line !== "GK").slice(0, 7);
+  const benchList = [...keepers, ...outfield];
+  for (const p of rest) {
+    if (benchList.length >= 8) break;
+    if (!benchList.includes(p)) benchList.push(p);
+  }
+  return { lineup, bench: benchList.slice(0, 8).map((p) => p.id) };
 }
 
 export function defaultTactics(career: Career, clubId: string, formationId = "4-3-3"): Tactics {

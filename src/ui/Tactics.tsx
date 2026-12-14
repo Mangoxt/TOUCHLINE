@@ -28,22 +28,38 @@ export default function Tactics() {
     if (inBench >= 0) bench.splice(inBench, 1);
     const displaced = lineup[slotIndex];
     lineup[slotIndex] = player.id;
-    if (inLineup >= 0 && inLineup !== slotIndex) lineup[inLineup] = displaced;
-    else if (displaced) bench.unshift(displaced);
-    setTactics({ ...t, lineup, bench: bench.filter(Boolean).slice(0, 7) });
+    if (inLineup >= 0 && inLineup !== slotIndex) {
+      if (displaced) {
+        lineup[inLineup] = displaced;
+      } else {
+        const rep = bench.shift() ?? squad.find((s) => !lineup.includes(s.id) && s.injury === 0 && s.ban === 0)?.id;
+        if (rep) lineup[inLineup] = rep;
+        else lineup.splice(inLineup, 1);
+      }
+    } else if (displaced) {
+      bench.unshift(displaced);
+    }
+    setTactics({ ...t, lineup: lineup.filter(Boolean), bench: [...new Set(bench.filter(Boolean))].slice(0, 8) });
   };
 
   const candidates = useMemo(() => {
     if (!picking) return [];
     const slot = f.slots[picking.index];
     return [...squad].sort((a, b) => {
-      if (!slot) return b.ca - a.ca;
+      const avA = a.injury === 0 && a.ban === 0 ? 1 : 0;
+      const avB = b.injury === 0 && b.ban === 0 ? 1 : 0;
+      if (avA !== avB) return avB - avA;
+      if (!slot || picking.bench) return b.ca - a.ca;
       return roleRating(b, slot.role) * fitFactor(b, slot.role, slot.line) - roleRating(a, slot.role) * fitFactor(a, slot.role, slot.line);
     });
   }, [picking, squad, f]);
 
   const benchList = t.bench.map((id) => career.players[id]).filter(Boolean);
   const unused = squad.filter((p) => !t.lineup.includes(p.id) && !t.bench.includes(p.id));
+
+  const unavailable = f.slots
+    .map((slot, i) => ({ slot, p: career.players[t.lineup[i] ?? ""] }))
+    .filter((x) => x.p && (x.p.injury > 0 || x.p.ban > 0));
 
   const misfits = f.slots
     .map((slot, i) => ({ slot, p: career.players[t.lineup[i] ?? ""] }))
@@ -85,7 +101,8 @@ export default function Tactics() {
               const p = career.players[t.lineup[i] ?? ""];
               const fit = p ? fitFactor(p, slot.role, slot.line) : 1;
               const rr = p ? Math.round(roleRating(p, slot.role) * fit) : 0;
-              const oop = !!p && fit < 0.92;
+              const unavail = !!p && (p.injury > 0 || p.ban > 0);
+              const oop = !!p && !unavail && fit < 0.92;
               const isDragTarget = drag !== null;
               return (
                 <div
@@ -112,21 +129,30 @@ export default function Tactics() {
                       <div
                         className="grid h-7 w-7 place-items-center rounded-full border text-[10px] font-bold leading-none shadow-[0_8px_20px_-10px_rgba(0,0,0,0.9)] transition group-hover:scale-105"
                         style={{
-                          background: p ? "#0c0c0c" : "rgba(14,14,14,0.85)",
-                          borderColor: p ? caColor(rr) : isDragTarget ? "#e8e8e8" : "rgba(255,255,255,0.18)",
-                          color: p ? caColor(rr) : "#7e7e7e",
+                          background: unavail ? "#2a0d0d" : p ? "#0c0c0c" : "rgba(14,14,14,0.85)",
+                          borderColor: unavail ? "#e05a5a" : p ? caColor(rr) : isDragTarget ? "#e8e8e8" : "rgba(255,255,255,0.18)",
+                          color: unavail ? "#ff9b9b" : p ? caColor(rr) : "#7e7e7e",
                           borderStyle: p ? "solid" : "dashed",
                         }}
                       >
                         {p ? rr : "+"}
                       </div>
-                      {oop && (
+                      {unavail ? (
                         <span
-                          title={`Pozisyon dışı · %${Math.round(fit * 100)} uyum`}
-                          className="absolute -right-[7px] -top-[3px] grid h-[13px] w-[13px] place-items-center rounded-full border border-white/50 bg-[#0b0b0b] text-[8px] font-bold leading-none text-white"
+                          title={p.injury > 0 ? `Sakat · ${p.injury} hafta` : `Cezalı · ${p.ban} maç`}
+                          className="absolute -right-[7px] -top-[3px] grid h-[14px] w-[14px] place-items-center rounded-full border border-[#ff9b9b] bg-[#9e2424] text-[8px] font-bold leading-none text-white"
                         >
-                          !
+                          {p.injury > 0 ? "S" : "C"}
                         </span>
+                      ) : (
+                        oop && (
+                          <span
+                            title={`Pozisyon dışı · %${Math.round(fit * 100)} uyum`}
+                            className="absolute -right-[7px] -top-[3px] grid h-[13px] w-[13px] place-items-center rounded-full border border-white/50 bg-[#0b0b0b] text-[8px] font-bold leading-none text-white"
+                          >
+                            !
+                          </span>
+                        )
                       )}
                     </div>
                     <div className="max-w-[60px] truncate whitespace-nowrap rounded bg-black/55 px-1 text-[9px] font-medium leading-[12px] text-[#f2f2f2] sm:max-w-[78px] sm:text-[9px]">
@@ -139,6 +165,29 @@ export default function Tactics() {
             })}
             </div>
           </div>
+
+          {unavailable.length > 0 && (
+            <div className="mt-3 flex items-center gap-2 rounded-[11px] border border-[#e05a5a]/45 bg-[#2a0f12]/70 px-3 py-2">
+              <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-[#e05a5a] text-[9px] font-bold leading-none text-black">
+                !
+              </span>
+              <div className="min-w-0 flex-1 text-[10.5px] leading-snug text-[#f4c7c7]">
+                <span className="font-semibold text-white">{unavailable.length} oyuncu oynayamıyor:</span>{" "}
+                {unavailable
+                  .map((x) => `${x.p!.name.split(" ").slice(-1)[0]} (${x.p!.injury > 0 ? "Sakat" : "Cezalı"})`)
+                  .join(", ")}
+              </div>
+              <button
+                className="btn btn-primary shrink-0 !px-2.5 !py-1 text-[10.5px]"
+                onClick={() => {
+                  const { lineup, bench } = autoLineup(career, career.clubId, t.formation);
+                  setTactics({ ...t, lineup, bench });
+                }}
+              >
+                Otomatik düzelt
+              </button>
+            </div>
+          )}
 
           {misfits.length > 0 && (
             <div className="mt-3 flex items-start gap-2 rounded-[11px] border border-white/[0.08] bg-white/[0.03] px-2.5 py-2">
@@ -261,6 +310,11 @@ export default function Tactics() {
                 >
                   <span className="num w-3 text-[10px] text-[#7e7e7e]">{idx + 1}</span>
                   <span className="flex-1 truncate text-[11.5px] text-[#e6e6e6]">{p?.name ?? <span className="text-[#7e7e7e]">Boş</span>}</span>
+                  {p && (p.injury > 0 || p.ban > 0) && (
+                    <span className="rounded bg-[#9e2424] px-1 text-[8px] font-bold text-white">
+                      {p.injury > 0 ? "S" : "C"}
+                    </span>
+                  )}
                   {p && <span className="num text-[10.5px]" style={{ color: caColor(p.ca) }}>{p.ca}</span>}
                 </div>
               );
@@ -333,12 +387,25 @@ export default function Tactics() {
                       if (inLineup >= 0) {
                         const swap = bench[picking.index];
                         const lineup = [...t.lineup];
-                        lineup[inLineup] = swap;
+                        const rep = swap ?? squad.find((s) => !lineup.includes(s.id) && !bench.includes(s.id) && s.injury === 0 && s.ban === 0)?.id ?? squad.find((s) => !lineup.includes(s.id) && !bench.includes(s.id))?.id;
+                        if (!rep) {
+                          setPicking(null);
+                          return;
+                        }
+                        lineup[inLineup] = rep;
                         bench[picking.index] = p.id;
-                        setTactics({ ...t, lineup, bench });
+                        setTactics({ ...t, lineup: lineup.filter(Boolean), bench: [...new Set(bench.filter(Boolean))].slice(0, 8) });
                       } else {
-                        bench[picking.index] = p.id;
-                        setTactics({ ...t, bench: [...new Set(bench)].slice(0, 7) });
+                        const oldBench = bench.indexOf(p.id);
+                        if (oldBench >= 0 && oldBench !== picking.index) {
+                          const prev = bench[picking.index];
+                          bench[picking.index] = p.id;
+                          if (prev) bench[oldBench] = prev;
+                          else bench.splice(oldBench, 1);
+                        } else {
+                          bench[picking.index] = p.id;
+                        }
+                        setTactics({ ...t, bench: [...new Set(bench.filter(Boolean))].slice(0, 8) });
                       }
                     } else {
                       place(p, picking.index);
@@ -352,8 +419,9 @@ export default function Tactics() {
                     <span className="block truncate text-[12px] text-[#f2f2f2]">{p.name}</span>
                     <span className="text-[8.5px] uppercase tracking-wider text-[#7e7e7e]">
                       {inXI ? "İlk 11" : t.bench.includes(p.id) ? "Yedek" : "Kadro dışı"}
-                      {fit < 0.92 ? ` · %${Math.round(fit * 100)} uyum` : ""}
+                      {!picking.bench && fit < 0.92 ? ` · %${Math.round(fit * 100)} uyum` : ""}
                       {p.injury > 0 ? " · Sakat" : ""}
+                      {p.ban > 0 ? " · Cezalı" : ""}
                     </span>
                   </span>
                   <span className="num text-right text-[10px] text-[#8a8a8a]">{Math.round(condition(p) * 100)}%</span>

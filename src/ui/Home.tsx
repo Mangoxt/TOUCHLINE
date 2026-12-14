@@ -9,6 +9,7 @@ export default function Home() {
   const career = useGame((s) => s.career)!;
   const go = useGame((s) => s.go);
   const talk = useGame((s) => s.talk);
+  const continueGame = useGame((s) => s.continueGame);
   const multiplayer = useGame((s) => s.multiplayer);
   const viewPlayer = useGame((s) => s.viewPlayer);
   const [talking, setTalking] = useState(false);
@@ -152,7 +153,7 @@ export default function Home() {
                     Maçı hafta kartından oyna
                   </span>
                 ) : (
-                  <button className="btn btn-primary" onClick={() => setTalking(true)}>
+                  <button className="btn btn-primary" onClick={() => continueGame()}>
                     Sezonu bitir
                   </button>
                 )}

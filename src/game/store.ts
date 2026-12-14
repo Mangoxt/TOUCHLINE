@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Career, Fixture, MatchResult, Tactics, World } from "../types";
+import type { Career, Fixture, MatchDecision, MatchResult, MatchShout, Tactics, World } from "../types";
 import { newCareer, padSquads } from "./newCareer";
 import {
   advanceToNextMatch,
@@ -13,7 +13,7 @@ import {
 } from "./season";
 import type { TrainingFocus } from "../types";
 import { answerPress, talkToPlayer, type TalkKind, type TalkResult } from "./morale";
-import { playSecondHalf, simulateMatch } from "./match";
+import { applyLiveDecision, playSecondHalf, simulateMatch } from "./match";
 import { clearCareer, loadCareer, saveCareer } from "./storage";
 import { autoLineup } from "./core";
 import { ensureSpecialPlayer } from "./specialPlayers";
@@ -37,6 +37,15 @@ export type Screen =
   | "season"
   | "retired";
 
+export type HalfPlanInput = {
+  outId?: string | null;
+  inId?: string | null;
+  shout?: MatchShout | null;
+  mentality?: number;
+  pressing?: number;
+  tempo?: number;
+};
+
 interface GameState {
   world: World | null;
   /** clubId -> real crest URL, loaded once from data/logos.json. */
@@ -50,8 +59,9 @@ interface GameState {
   multiplayer: boolean;
   isHost: boolean;
   mpSend: ((msg: unknown) => void) | null;
-  mpHalfHost: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null;
-  mpHalfGuest: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null;
+  mpHalfHost: HalfPlanInput | null;
+  mpHalfGuest: HalfPlanInput | null;
+  mpDecisions: MatchDecision[];
   /** True when the career was opened only to play multiplayer; it is not saved. */
   mpTemp: boolean;
   /** The career that was open before the lobby, restored on exit. */
@@ -84,12 +94,14 @@ interface GameState {
   endMatch: () => void;
   setMultiplayer: (on: boolean, host: boolean) => void;
   setMpSend: (fn: ((msg: unknown) => void) | null) => void;
-  setMpHalfHost: (d: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null) => void;
-  setMpHalfGuest: (d: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null } | null) => void;
+  setMpHalfHost: (d: HalfPlanInput | null) => void;
+  setMpHalfGuest: (d: HalfPlanInput | null) => void;
   decideIncident: (incidentId: string, optionId: string) => void;
   talkRival: (rivalId: string) => void;
-  /** Half-time decisions. The second half is played again with the new plan. */
-  secondHalf: (o: { outId?: string; inId?: string; shout?: "push" | "calm" | "hold" | null }) => void;
+  /** Half-time decisions. The second half replays cleanly from live.seed with the new plan. */
+  secondHalf: (o: HalfPlanInput) => void;
+  /** Live in-match tactical or substitution decision. */
+  applyMatchDecision: (decision: MatchDecision) => void;
   setTactics: (t: Tactics) => void;
   bid: (playerId: string, fee: number, wage: number, years: number) => void;
   acceptCounterOffer: (id: string) => void;
@@ -111,9 +123,24 @@ function addIncidents(career: Career, res: MatchResult) {
   career.incidents = [...(career.incidents ?? []), ...res.incidents];
 }
 
+function cloneCareerShallow(c: Career): Career {
+  return {
+    ...c,
+    tactics: { ...c.tactics },
+    finances: { ...c.finances },
+    inbox: [...c.inbox],
+    news: c.news ? [...c.news] : undefined,
+    offers: [...c.offers],
+    shortlist: [...(c.shortlist ?? [])],
+    incidents: c.incidents ? [...c.incidents] : undefined,
+  };
+}
+
 function persist(career: Career) {
+  const { multiplayer, mpTemp } = useGame.getState();
+  if (multiplayer || mpTemp) return;
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => void saveCareer(career), 400);
+  saveTimer = setTimeout(() => void saveCareer(career), 650);
 }
 
 const createGameStore = () =>
@@ -130,6 +157,7 @@ const createGameStore = () =>
   mpSend: null,
   mpHalfHost: null,
   mpHalfGuest: null,
+  mpDecisions: [],
   mpTemp: false,
   mpReturn: null,
   toast: null,
@@ -163,7 +191,7 @@ const createGameStore = () =>
           .then((logos) => set({ logos }))
           .catch(() => undefined);
     } catch (err) {
-      console.error("Could not load the game", err);
+      console.error("Oyun yüklenemedi", err);
       set({ loading: false, world: null });
     }
   },
@@ -171,7 +199,7 @@ const createGameStore = () =>
   startCareer: (clubId, manager) => {
     const world = get().world;
     if (!world) return;
-    const career = newCareer(world, clubId, manager.trim() || "New Manager");
+    const career = newCareer(world, clubId, manager.trim() || "Yeni Menajer");
     padSquads(career);
     for (const club of Object.values(career.clubs)) {
       const t = career.tactics[club.id];
@@ -181,7 +209,7 @@ const createGameStore = () =>
         t.bench = bench;
       }
     }
-    set({ career, screen: "home", live: null, liveFixture: null, mpTemp: false });
+    set({ career, screen: "home", live: null, liveFixture: null, mpDecisions: [], mpTemp: false });
     persist(career);
   },
 
@@ -204,6 +232,7 @@ const createGameStore = () =>
       screen: "multi",
       live: null,
       liveFixture: null,
+      mpDecisions: [],
       mpTemp: true,
       mpReturn: get().career,
       // Cheats are off from the moment the lobby opens.
@@ -222,6 +251,7 @@ const createGameStore = () =>
       mpSend: null,
       mpHalfHost: null,
       mpHalfGuest: null,
+      mpDecisions: [],
       mpTemp: false,
       mpReturn: null,
       ...back,
@@ -239,8 +269,7 @@ const createGameStore = () =>
   setTraining: (focus, intensity) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
-    next.training = { focus, intensity };
+    const next: Career = { ...career, training: { focus, intensity } };
     set({ career: next });
     persist(next);
   },
@@ -248,7 +277,7 @@ const createGameStore = () =>
   renew: (playerId, wage, years) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     const res = renewContract(next, playerId, wage, years);
     set({ career: next, toast: res.message });
     persist(next);
@@ -257,7 +286,7 @@ const createGameStore = () =>
   talk: (kind) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     teamTalk(next, kind);
     // Multiplayer never advances the week from here and never touches the save.
     if (get().multiplayer) {
@@ -272,7 +301,7 @@ const createGameStore = () =>
   talkTo: (playerId, kind) => {
     const career = get().career;
     if (!career) return null;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     const res = talkToPlayer(next, playerId, kind);
     set({ career: next, toast: res.message });
     persist(next);
@@ -282,7 +311,7 @@ const createGameStore = () =>
   pressAnswer: (questionIndex, answerIndex) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     const quote = answerPress(next, questionIndex, answerIndex);
     set({ career: next, toast: quote ? `Basına: "${quote}"` : null });
     persist(next);
@@ -291,7 +320,7 @@ const createGameStore = () =>
   teamMoraleTalk: (kind) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     teamTalk(next, kind);
     set({ career: next, toast: kind === "motivate" ? "Takım konuşması: moral yükseldi." : kind === "demand" ? "Takım konuşması: baskı kuruldu." : "Takım konuşması: sakin bir ton." });
     persist(next);
@@ -300,9 +329,11 @@ const createGameStore = () =>
   toggleShortlist: (id) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
-    const list = next.shortlist ?? [];
-    next.shortlist = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+    const list = career.shortlist ?? [];
+    const next: Career = {
+      ...career,
+      shortlist: list.includes(id) ? list.filter((x) => x !== id) : [...list, id],
+    };
     set({ career: next });
     persist(next);
   },
@@ -315,7 +346,7 @@ const createGameStore = () =>
   updateMpCareer: (fn) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     fn(next);
     set({ career: next });
   },
@@ -332,7 +363,7 @@ const createGameStore = () =>
       set({ screen: "match" });
       return;
     }
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     const fx = advanceToNextMatch(next);
     if (next.seasonOver) {
       set({ career: next, screen: "season" });
@@ -342,7 +373,7 @@ const createGameStore = () =>
     if (fx) {
       const res = simulateMatch(next, fx, { detailed: true });
       addIncidents(next, res);
-      set({ career: next, live: res, liveFixture: fx, screen: "match" });
+      set({ career: next, live: res, liveFixture: fx, mpDecisions: [], screen: "match" });
       persist(next);
       return;
     }
@@ -370,34 +401,56 @@ const createGameStore = () =>
       get().continueGame();
       return;
     }
-    const res = simulateMatch(career, fx, { detailed: true });
-    addIncidents(career, res);
-    set({ career: { ...career }, live: res, liveFixture: fx, screen: "match" });
+    const next = cloneCareerShallow(career);
+    const res = simulateMatch(next, fx, { detailed: true });
+    addIncidents(next, res);
+    set({ career: next, live: res, liveFixture: fx, mpDecisions: [], screen: "match" });
+    persist(next);
   },
 
   endMatch: () => {
-    const { career, live } = get();
+    const { career, live, multiplayer } = get();
     if (!career || !live) return;
+    if (multiplayer) {
+      set({ live: null, liveFixture: null, screen: "multi" });
+      return;
+    }
     try {
-      const next = structuredClone(career);
+      const next = cloneCareerShallow(career);
       finishMatch(next, live);
-      set({ career: next, live: null, liveFixture: null, screen: "home" });
-      // The multiplayer career is temporary: never write it to the save.
-      if (!get().multiplayer) persist(next);
+      set({ career: next, live: null, liveFixture: null, mpDecisions: [], screen: "home" });
+      persist(next);
     } catch (err) {
       console.error("endMatch failed", err);
-      set({ toast: "Could not finish the match: " + String(err) });
+      set({ toast: "Maç tamamlanamadı: " + String(err) });
     }
   },
 
-  secondHalf: ({ outId, inId, shout }) => {
+  secondHalf: ({ outId, inId, shout, mentality, pressing, tempo }) => {
     const { career, live, liveFixture } = get();
     if (!career || !live || !liveFixture) return;
-    const next = structuredClone(career);
-    const merged = playSecondHalf(next, live, liveFixture, { outId, inId, shout }, career.clubId);
-    // The multiplayer host needs the same plan to check the score later.
-    set({ career: next, live: merged, mpHalfGuest: { outId, inId, shout: shout ?? null } });
-    if (!get().multiplayer) persist(next);
+    const merged = playSecondHalf(
+      career,
+      live,
+      liveFixture,
+      { outId, inId, shout, mentality, pressing, tempo },
+      career.clubId,
+    );
+    set({
+      live: merged,
+      mpDecisions: merged.decisions ?? get().mpDecisions,
+      mpHalfGuest: { outId, inId, shout: shout ?? null, mentality, pressing, tempo },
+    });
+  },
+
+  applyMatchDecision: (decision) => {
+    const { career, live, liveFixture } = get();
+    if (!career || !live || !liveFixture) return;
+    const updated = applyLiveDecision(career, live, liveFixture, decision);
+    set({
+      live: updated,
+      mpDecisions: updated.decisions ?? [...get().mpDecisions, decision],
+    });
   },
 
   setMultiplayer: (on, host) => set({ multiplayer: on, isHost: host }),
@@ -408,26 +461,28 @@ const createGameStore = () =>
   talkRival: (rivalId) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     const line = talkAboutRival(next, rivalId);
     set({ career: next, toast: line ? `Basına: "${line}"` : null });
-    if (!get().multiplayer) persist(next);
+    persist(next);
   },
 
   decideIncident: (incidentId, optionId) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     const line = resolveIncident(next, incidentId, optionId);
     set({ career: next, toast: line || null });
-    if (!get().multiplayer) persist(next);
+    persist(next);
   },
 
   setTactics: (t) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
-    next.tactics[career.clubId] = t;
+    const next: Career = {
+      ...career,
+      tactics: { ...career.tactics, [career.clubId]: t },
+    };
     set({ career: next });
     persist(next);
   },
@@ -435,7 +490,7 @@ const createGameStore = () =>
   bid: (playerId, fee, wage, years) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     const res = submitBid(next, playerId, fee, wage, years);
     set({ career: next, toast: res.message, screen: res.completed ? "transfers" : get().screen });
     persist(next);
@@ -444,7 +499,7 @@ const createGameStore = () =>
   acceptCounterOffer: (id) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     const res = acceptCounter(next, id);
     set({ career: next, toast: res.message });
     persist(next);
@@ -453,18 +508,19 @@ const createGameStore = () =>
   answerOffer: (id, accept) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     resolveIncoming(next, id, accept);
-    set({ career: next, toast: accept ? "Offer accepted." : "Offer rejected." });
+    set({ career: next, toast: accept ? "Teklif kabul edildi." : "Teklif reddedildi." });
     persist(next);
   },
 
   markRead: (id) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
-    const m = next.inbox.find((x) => x.id === id);
-    if (m) m.read = true;
+    const next: Career = {
+      ...career,
+      inbox: career.inbox.map((x) => (x.id === id ? { ...x, read: true } : x)),
+    };
     set({ career: next });
     persist(next);
   },
@@ -472,13 +528,14 @@ const createGameStore = () =>
   setLineup: (clubId, formation) => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
-    const t = next.tactics[clubId];
+    const t = career.tactics[clubId];
     if (!t) return;
-    t.formation = formation;
+    const next = cloneCareerShallow(career);
+    const nt = { ...t, formation };
+    next.tactics[clubId] = nt;
     const { lineup, bench } = autoLineup(next, clubId, formation);
-    t.lineup = lineup;
-    t.bench = bench;
+    nt.lineup = lineup;
+    nt.bench = bench;
     set({ career: next });
     persist(next);
   },
@@ -486,7 +543,7 @@ const createGameStore = () =>
   newSeason: () => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
+    const next = cloneCareerShallow(career);
     startNewSeason(next);
     set({ career: next, screen: "inbox" });
     persist(next);
@@ -495,8 +552,7 @@ const createGameStore = () =>
   retire: () => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
-    next.retired = true;
+    const next: Career = { ...career, retired: true };
     set({ career: next, screen: "retired", live: null, liveFixture: null });
     persist(next);
   },
@@ -504,8 +560,7 @@ const createGameStore = () =>
   unretire: () => {
     const career = get().career;
     if (!career) return;
-    const next = structuredClone(career);
-    next.retired = false;
+    const next: Career = { ...career, retired: false };
     set({ career: next, screen: "home" });
     persist(next);
   },
