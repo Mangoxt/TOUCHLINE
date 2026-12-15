@@ -435,6 +435,9 @@ export interface RealTimeEngineOptions {
     homeAdvantage?: number;
     initialStamina?: Record<string, number>;
     scheduledDecisions?: ScheduledDecision[];
+    /** Explicit starting positions as percentages (x: own goal 0 -> opponent goal 100, y: 0-100). One per starter. */
+    homeShape?: Vector2[];
+    awayShape?: Vector2[];
 }
 
 const defaultTactics: Tactics = {
@@ -564,6 +567,7 @@ export default class RealTimeEngine {
         home: { key: string; targets: Vector2[] } | null;
         away: { key: string; targets: Vector2[] } | null;
     } = { home: null, away: null };
+    private shapeTargets: { home?: Vector2[]; away?: Vector2[] } = {};
     private tickCounter = 0;
     private replayBuffer: Float32Array;
     private replayFrames = 0;
@@ -596,6 +600,7 @@ export default class RealTimeEngine {
         this.replayBuffer = new Float32Array(Math.ceil((this.matchLengthSeconds + 720) / this.replayStepSeconds) * 48);
         this.homeAdvantage = options.homeAdvantage ?? 0.035;
         this.initialStamina = options.initialStamina ?? {};
+        this.shapeTargets = { home: options.homeShape, away: options.awayShape };
         this.scheduledDecisions = [...(options.scheduledDecisions ?? [])].sort((a, b) => a.atSec - b.atSec);
         this.halfEndTime = this.matchLengthSeconds / 2;
         this.fullEndTime = this.matchLengthSeconds;
@@ -689,7 +694,10 @@ export default class RealTimeEngine {
     }
 
     private qualityDiff(side: TeamSide): number {
-        return this.teamQuality[side] - this.teamQuality[side === 'home' ? 'away' : 'home'];
+        const raw = this.teamQuality[side] - this.teamQuality[side === 'home' ? 'away' : 'home'];
+        // Cap the gap so a strong side cannot turn a quality edge into a
+        // runaway scoreline through the compounding quality terms.
+        return Math.max(-0.085, Math.min(0.085, raw));
     }
 
     getCompactReplay(): { step: number; frames: number; stride: number; data: Float32Array; halfSec: number; fullSec: number } {
@@ -3802,6 +3810,26 @@ export default class RealTimeEngine {
         const cached = this.formationCache[side];
         if (cached && cached.key === key) {
             return cached.targets;
+        }
+
+        const customShape = this.shapeTargets[side];
+        if (customShape && customShape.length === roles.length && customShape.length === 11) {
+            const lineShift = this.mentalityShift(tactics.mentalityLevel, tactics.mentality)
+                + (tactics.defensiveLine - 50) * 0.16;
+            const widthScale = 0.85 + (tactics.width / 100) * 0.3;
+            const result = customShape.map((point, index) => {
+                const isKeeper = index === 0;
+                const x = isKeeper
+                    ? (point.x / 100) * pitch.length
+                    : (point.x / 100) * pitch.length + lineShift;
+                const y = pitch.width / 2 + ((point.y / 100) * pitch.width - pitch.width / 2) * widthScale;
+                return this.mirrorForSide(side, {
+                    x: Math.max(2, Math.min(pitch.length - 2, x)),
+                    y: Math.max(2, Math.min(pitch.width - 2, y)),
+                }, period);
+            });
+            this.formationCache[side] = { key, targets: result };
+            return result;
         }
 
         const slots = this.formationSlots(side, tactics, period);

@@ -506,8 +506,13 @@ export function engineMatch(career: Career, fx: Fixture, opts: SimOptions = {}):
     };
   });
 
+  const homeSlots = formationById(career.tactics[fx.home]?.formation ?? "4-4-2").slots;
+  const awaySlots = formationById(career.tactics[fx.away]?.formation ?? "4-4-2").slots;
+
   const engine = new RealTimeEngine(home.team, away.team, {
     random: seeded(seed),
+    homeShape: homeSlots.map((s) => ({ x: s.x, y: s.y })),
+    awayShape: awaySlots.map((s) => ({ x: s.x, y: s.y })),
     tickSeconds: 0.25,
     matchLengthSeconds: 5400,
     homeTactics: engineTactics(career.tactics[fx.home], initShoutHome),

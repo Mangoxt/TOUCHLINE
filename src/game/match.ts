@@ -132,8 +132,14 @@ export function quickScore(career: Career, fx: Fixture, rng: Rng): [number, numb
   const t = career.tactics[fx.home] ?? career.tactics[career.clubId];
   const sH = teamStrength(career, fx.home, t);
   const sA = teamStrength(career, fx.away, career.tactics[fx.away] ?? t);
-  const lh = clamp(1.35 * Math.pow(sH.att / Math.max(40, sA.def), 1.6), 0.25, 4.2);
-  const la = clamp(1.15 * Math.pow(sA.att / Math.max(40, sH.def), 1.6), 0.2, 4);
+  // Elo-style expected goals: overall quality gap drives the scoreline, with
+  // a small home edge. Calibrated so a top side beats a bottom side about
+  // three times in four, while the league average stays near 2.6 goals.
+  const gap = sH.overall - sA.overall;
+  const k = 0.048;
+  const homeEdge = 0.09;
+  const lh = clamp(1.33 * Math.exp(k * gap + homeEdge), 0.18, 4.4);
+  const la = clamp(1.22 * Math.exp(-k * gap - homeEdge), 0.16, 4.0);
   return [Math.min(7, poisson(rng, lh)), Math.min(6, poisson(rng, la))];
 }
 
